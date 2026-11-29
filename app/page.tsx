@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import WhatsAppSettings from './whatsapp-settings';
+import OnboardingLeadsPage from './onboarding-leads';
 import {
   AlertTriangle,
   BarChart3,
@@ -34,6 +35,7 @@ type ModuleId =
   | 'overview'
   | 'cafes'
   | 'approval'
+  | 'leads'
   | 'users'
   | 'regional'
   | 'tournaments'
@@ -219,6 +221,7 @@ const navItems: Array<{ id: ModuleId; label: string; icon: React.ComponentType<{
   { id: 'overview', label: 'Dashboard', icon: Grid2X2 },
   { id: 'cafes', label: 'Cafes', icon: Store },
   { id: 'approval', label: 'Approval Center', icon: ClipboardCheck },
+  { id: 'leads', label: 'Onboarding leads', icon: UserRound },
   { id: 'games', label: 'Games', icon: Gamepad2 },
   { id: 'payments', label: 'Payment Center', icon: CreditCard },
   { id: 'plans', label: 'Subscription Plans', icon: SlidersHorizontal },
@@ -1882,6 +1885,7 @@ export default function HomePage() {
     if (active === 'notification-context') return <NotificationContextPage />;
     if (active === 'kiosk') return <KioskReleasesPage />;
     if (active === 'whatsapp') return <WhatsAppSettings api={apiRequest} />;
+    if (active === 'leads') return <OnboardingLeadsPage api={apiRequest} />;
     if (active === 'newsletter') return <NewsletterPage vendors={vendors} />;
     return <OperationalPage active={active} vendors={vendors} />;
   }, [active, vendors, query, setVendors, reload]);
