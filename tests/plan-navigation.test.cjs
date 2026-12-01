@@ -4,7 +4,7 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../app/page.ts
 const tree=ts.createSourceFile('page.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
 function declaration(name){let result;function visit(node){if((ts.isVariableDeclaration(node)||ts.isFunctionDeclaration(node))&&node.name?.getText(tree)===name)result=node;ts.forEachChild(node,visit);}visit(tree);return result;}
 test('both subscription screens are reachable from the rendered sidebar and hash navigation',()=>{
- const nav=declaration('navItems');const context={module:{exports:{}},Grid2X2:1,Store:1,ClipboardCheck:1,Gamepad2:1,CreditCard:1,SlidersHorizontal:1,Monitor:1,Handshake:1,Package:1,Mail:1};
+ const nav=declaration('navItems');const context={module:{exports:{}},Grid2X2:1,Store:1,ClipboardCheck:1,Gamepad2:1,CreditCard:1,SlidersHorizontal:1,Monitor:1,Handshake:1,Package:1,Mail:1,UserRound:1};
  vm.runInNewContext(ts.transpileModule('const '+nav.getText(tree)+';module.exports=navItems;',{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS}}).outputText,context);
  const entries=context.module.exports;
  assert.equal(entries.find(n=>n.id==='plans').label,'Subscription Plans');

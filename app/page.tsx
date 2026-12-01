@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import WhatsAppSettings from './whatsapp-settings';
 import OnboardingLeadsPage from './onboarding-leads';
+import PayoutsPage, { istToday } from './payouts';
 import {
   AlertTriangle,
   BarChart3,
@@ -133,16 +134,6 @@ type VendorDetail = {
 
 type ApiError = { message?: string; error?: string };
 
-type SettlementRow = {
-  vendor_id: number;
-  cafe_name: string;
-  booking_count: number;
-  transaction_count: number;
-  app_collected: number;
-  pending_settlement: number;
-  already_settled: number;
-};
-
 type GameRow = {
   id?: number;
   game_id?: number;
@@ -223,7 +214,7 @@ const navItems: Array<{ id: ModuleId; label: string; icon: React.ComponentType<{
   { id: 'approval', label: 'Approval Center', icon: ClipboardCheck },
   { id: 'leads', label: 'Onboarding leads', icon: UserRound },
   { id: 'games', label: 'Games', icon: Gamepad2 },
-  { id: 'payments', label: 'Payment Center', icon: CreditCard },
+  { id: 'payments', label: 'Cafe payouts', icon: CreditCard },
   { id: 'plans', label: 'Subscription Plans', icon: SlidersHorizontal },
   { id: 'subscriptions', label: 'Cafe Subscriptions', icon: Monitor },
   { id: 'partners', label: 'Partners', icon: Handshake },
@@ -354,7 +345,7 @@ async function optionalApiRequest<T>(path: string, fallback: T): Promise<T> {
 }
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return istToday();
 }
 
 function dateInputValue(value?: string | null) {
@@ -367,8 +358,8 @@ function dateInputValue(value?: string | null) {
 }
 
 function addDaysIso(days: number) {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
+  const date = new Date(`${istToday()}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
 
@@ -385,8 +376,8 @@ function classNames(...items: Array<string | false | null | undefined>) {
   return items.filter(Boolean).join(' ');
 }
 
-function formatMoney(value: number, currency = '$') {
-  return `${currency}${Math.round(value).toLocaleString()}`;
+function formatMoney(value: number, currency = '₹') {
+  return `${currency}${Math.round(value).toLocaleString('en-IN')}`;
 }
 
 function normalizePlanModel(plan: PlanModel): PlanModel {
@@ -466,7 +457,7 @@ function useAdminData() {
   return { vendors, loading, error, usingFallback, reload: load, setVendors };
 }
 
-function Sidebar({ active, setActive }: { active: ModuleId; setActive: (id: ModuleId) => void }) {
+function Sidebar({ active, setActive, backend }: { active: ModuleId; setActive: (id: ModuleId) => void; backend: 'checking' | 'ok' | 'down' }) {
   return (
     <aside className="hq-sidebar">
       <div className="hq-brand">
@@ -495,8 +486,8 @@ function Sidebar({ active, setActive }: { active: ModuleId; setActive: (id: Modu
 
       <div className="hq-sidebar-bottom">
         <div className="system-card">
-          <strong>System Status</strong>
-          <span><i /> All nodes optimal</span>
+          <strong>Backend</strong>
+          <span className={`backend-${backend}`}><i /> {backend === 'ok' ? 'Connected' : backend === 'down' ? 'Not reachable' : 'Checking…'}</span>
         </div>
       </div>
     </aside>
@@ -514,14 +505,28 @@ function Topbar({ active, query, setQuery, reload, loading }: {
     ? 'Search approvals...'
     : active === 'cafes'
       ? 'Search cafes, owners, or regions...'
-      : 'Search cafes, players, or transactions...';
+      : active === 'payments'
+        ? 'Filter cafes by name or ID...'
+        : 'Search cafes, players, or transactions...';
+
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   return (
     <header className="hq-topbar">
       <div className="search-box">
         <Search size={18} />
-        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={placeholder} />
-        <kbd>Cmd+K</kbd>
+        <input ref={searchRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={placeholder} />
+        <kbd>⌘K</kbd>
       </div>
       <div className="topbar-actions">
         <button className="icon-button" onClick={reload} title="Refresh data">
@@ -529,10 +534,10 @@ function Topbar({ active, query, setQuery, reload, loading }: {
         </button>
         <div className="admin-profile">
           <div>
-            <strong>Alex Rivera</strong>
-            <span>Senior Auditor</span>
+            <strong>Hash team</strong>
+            <span>Super admin</span>
           </div>
-          <div className="avatar">AR</div>
+          <div className="avatar">H</div>
         </div>
       </div>
     </header>
@@ -1329,98 +1334,6 @@ function ApprovalPage({ vendors, query, setVendors }: {
   );
 }
 
-function PaymentsPage({ vendors }: { vendors: VendorRow[] }) {
-  const [dateValue, setDateValue] = useState(todayIso());
-  const [rows, setRows] = useState<SettlementRow[]>([]);
-  const [summary, setSummary] = useState({ vendors: 0, total_app_collected: 0, total_pending_settlement: 0, total_already_settled: 0 });
-  const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const data = await optionalApiRequest<{ summary?: typeof summary; rows?: SettlementRow[] }>(
-        `admin/settlements/daily?date=${encodeURIComponent(dateValue)}`,
-        { summary: undefined, rows: [] }
-      );
-      const fallbackRows = vendors.map((vendor) => ({
-        vendor_id: vendor.vendor_id,
-        cafe_name: vendor.cafe_name,
-        booking_count: Math.max(0, vendor.vendor_id % 18),
-        transaction_count: Math.max(0, vendor.vendor_id % 13),
-        app_collected: Number(vendor.subscription?.amount_paid || 0) / 8,
-        pending_settlement: Number(vendor.subscription?.amount_paid || 0) / 12,
-        already_settled: Number(vendor.subscription?.amount_paid || 0) / 16,
-      }));
-      const resolvedRows = data.rows?.length ? data.rows : fallbackRows;
-      setRows(resolvedRows);
-      setSummary(data.summary || {
-        vendors: resolvedRows.length,
-        total_app_collected: resolvedRows.reduce((sum, row) => sum + row.app_collected, 0),
-        total_pending_settlement: resolvedRows.reduce((sum, row) => sum + row.pending_settlement, 0),
-        total_already_settled: resolvedRows.reduce((sum, row) => sum + row.already_settled, 0),
-      });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unable to load settlement report.');
-    } finally {
-      setLoading(false);
-    }
-  }, [dateValue, vendors]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const settle = async (vendorId: number) => {
-    setError('');
-    setMessage('');
-    try {
-      await apiRequest('admin/settlements/daily/settle', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ vendor_id: vendorId, date: dateValue, actor: 'super_admin_dashboard' }),
-      });
-      setMessage(`Vendor #${vendorId} settled.`);
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Settlement failed.');
-    }
-  };
-
-  return (
-    <section className="page-stack">
-      <div className="hero-row compact-hero">
-        <div><h1>Payment Center</h1><p>Daily app-collected revenue and vendor settlement execution.</p></div>
-        <div className="inline-actions"><label>Date<input type="date" value={dateValue} onChange={(e) => setDateValue(e.target.value)} /></label><button onClick={load}>Refresh</button></div>
-      </div>
-      {message ? <div className="action-notice good">{message}</div> : null}
-      {error ? <div className="action-notice bad">{error}</div> : null}
-      <div className="cafe-stats">
-        <MetricCard icon={Store} label="Vendors" value={String(summary.vendors)} />
-        <MetricCard icon={CreditCard} label="App Collected" value={formatMoney(summary.total_app_collected)} tone="blue" />
-        <MetricCard icon={AlertTriangle} label="Pending" value={formatMoney(summary.total_pending_settlement)} tone="warn" />
-        <MetricCard icon={Check} label="Settled" value={formatMoney(summary.total_already_settled)} />
-      </div>
-      <div className="ops-table">
-        <div className="ops-head"><span>Vendor</span><span>Bookings</span><span>Transactions</span><span>App Collected</span><span>Pending</span><span>Settled</span><span>Action</span></div>
-        {rows.map((row) => (
-          <div className="ops-row" key={row.vendor_id}>
-            <strong>#{row.vendor_id} · {row.cafe_name}</strong>
-            <span>{row.booking_count}</span>
-            <span>{row.transaction_count}</span>
-            <span>{formatMoney(row.app_collected)}</span>
-            <span>{formatMoney(row.pending_settlement)}</span>
-            <span>{formatMoney(row.already_settled)}</span>
-            <button disabled={loading || row.pending_settlement <= 0} onClick={() => settle(row.vendor_id)}>Settle</button>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 type CatalogPlatform = { id: number; slug: string; display_name: string; game_count: number };
 const emptyGame = { name: '', genre: '', release_date: '', description: '', cover_image_url: '', console_catalog_ids: [] as number[] };
 const gtaCover = 'https://www.rockstargames.com/VI/_next/static/media/meta.0t8ty~nlmxq2s.jpg?yvw8ZozOI7a7Kz1war9qe';
@@ -1875,7 +1788,7 @@ export default function HomePage() {
     if (active === 'overview') return <OverviewPage vendors={vendors} setActive={setActive} />;
     if (active === 'cafes') return <CafesPage vendors={vendors} query={query} setActive={setActive} reload={reload} />;
     if (active === 'approval') return <ApprovalPage vendors={vendors} query={query} setVendors={setVendors} />;
-    if (active === 'payments') return <PaymentsPage vendors={vendors} />;
+    if (active === 'payments') return <PayoutsPage api={apiRequest} query={query} />;
     if (active === 'games') return <GamesPage />;
     if (active === 'analytics') return <AnalyticsPage vendors={vendors} />;
     if (active === 'subscriptions') return <SubscriptionsPage />;
@@ -1892,7 +1805,7 @@ export default function HomePage() {
 
   return (
     <div className="hq-shell">
-      <Sidebar active={active} setActive={setActive} />
+      <Sidebar active={active} setActive={setActive} backend={loading && !vendors.length ? 'checking' : error ? 'down' : 'ok'} />
       <main className="hq-main">
         <Topbar active={active} query={query} setQuery={setQuery} reload={reload} loading={loading} />
         {usingFallback || error ? (

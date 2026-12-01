@@ -3175,3 +3175,53 @@ input::placeholder, textarea::placeholder { color: #98a2b3; }
   .leads-funnel-row { grid-template-columns: minmax(110px, 1fr) minmax(0, 1.4fr) 40px 36px; }
   .leads-dl { grid-template-columns: 1fr; }
 }
+
+/* Light inputs for toolbar controls (the date picker rendered as a dark box). */
+.inline-actions input, .inline-actions select { background: #fff; border-color: var(--line-strong); color: var(--text); color-scheme: light; }
+.system-card span.backend-down i { background: #ef7774; }
+.system-card span.backend-checking i { background: #efb36e; }
+
+/* Cafe payouts */
+.payouts-page .payout-date { grid-auto-flow: column; align-items: center; gap: 8px; }
+.payouts-page .payout-auto { display: flex; align-items: center; gap: 8px; }
+.action-notice.warn { background: #fff8ed; border: 1px solid #f2d3aa; color: #8f561e; border-radius: 7px; padding: 10px 12px; display: flex; gap: 8px; align-items: center; }
+.payout-stats .metric-card small { color: var(--muted); font-size: 12px; }
+.payout-stats .metric-card strong { font-variant-numeric: tabular-nums; }
+.payout-filters button.active { background: #eef1ff; border-color: #91a2ff; color: #3546a8; }
+.payout-filters .payout-hint { margin-left: auto; }
+.payout-hint { color: var(--muted); font-size: 12px; }
+.payout-sub { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
+.payout-negative { color: #b23a3a; }
+.payouts-table .ops-head, .payouts-table .ops-row { min-width: 1080px; grid-template-columns: 1.5fr .7fr .9fr .9fr .7fr .9fr .9fr .9fr .9fr .7fr; }
+.payouts-table .ops-row > span, .payouts-table .ops-row > strong { font-variant-numeric: tabular-nums; }
+.payouts-table .ops-row button { justify-content: center; }
+.payouts-table .ops-row button.action-button.primary { background: #91a2ff; color: #0a1030; border-color: #91a2ff; }
+.payout-empty { display: flex; gap: 8px; align-items: center; justify-content: center; padding: 28px; }
+.payout-drawer, .payout-settings { width: min(1080px, 96vw); max-height: 92vh; overflow-y: auto; }
+.payout-settings { width: min(760px, 96vw); }
+.payout-drawer-body { display: grid; gap: 14px; }
+.payout-figures { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.payout-figures > div { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: #fff; display: grid; gap: 4px; position: relative; }
+.payout-figures span { color: var(--muted); font-size: 11px; }
+.payout-figures strong { font-size: 17px; font-variant-numeric: tabular-nums; }
+.payout-figures .payout-due { border-color: #91a2ff; background: #f5f6ff; }
+.payout-figures .payout-copy { position: absolute; right: 8px; top: 8px; }
+.payout-bank { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 16px; margin: 0; }
+.payout-bank dt { color: var(--muted); font-size: 11px; }
+.payout-bank dd { margin: 2px 0 0; font-weight: 600; display: flex; align-items: center; gap: 6px; word-break: break-all; }
+.payout-copy, .e2e-card button.payout-copy { min-height: 22px; height: 22px; padding: 0 5px; border: 1px solid var(--line); border-radius: 5px; background: #fff; color: #536075; display: inline-flex; align-items: center; }
+.payout-lines .ops-head, .payout-lines .ops-row { min-width: 920px; grid-template-columns: 32px .8fr 1.2fr .8fr 1.1fr .7fr .6fr .7fr .7fr; padding: 9px 12px; }
+.payout-history .ops-head, .payout-history .ops-row { min-width: 820px; grid-template-columns: 50px 1.1fr .8fr .7fr 1.1fr .8fr .9fr .6fr; padding: 9px 12px; }
+.payout-form p { margin: 0; color: var(--text); }
+.payout-toggle { display: flex !important; align-items: center; gap: 8px; color: var(--text) !important; font-size: 13px !important; }
+.status-pill.neutral, .status-pill:not(.good):not(.warn):not(.bad) { color: #475467; background: #f2f4f7; }
+@media (max-width: 900px) {
+  .payout-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .payout-filters .payout-hint { margin-left: 0; width: 100%; }
+}
+.payouts-page .status-pill, .payout-drawer .status-pill { white-space: nowrap; }
+.action-notice.good { color: #19785e; background: #e9f7f1; border-color: #bfe6d6; }
+.e2e-card > label.payout-toggle input { width: 16px; height: 16px; min-height: 0; padding: 0; flex: none; }
+/* Light theme notices (base styles were written for the old dark theme and read as pale text). */
+.action-notice { color: #1f4f6b; background: #eef7fc; border-color: #c4e3f3; }
+.action-notice.bad { color: #9c2f2f; background: #fff3f3; border-color: #f0c8c8; }
