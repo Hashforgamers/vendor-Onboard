@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Check, Copy, CreditCard, Download, RefreshCcw, Settings, Store, Wallet, X, Zap } from 'lucide-react';
+import { AlertTriangle, BadgeCheck, Banknote, Check, Copy, CreditCard, Download, FilePlus2, HandCoins, Landmark, ReceiptIndianRupee, RefreshCcw, Settings, Store, Wallet, X, Zap } from 'lucide-react';
+import InvoicesView from './invoices';
 
 type Api = <T>(path: string, init?: RequestInit) => Promise<T>;
 
@@ -31,7 +32,7 @@ type Payout = {
   booking_count: number;
 };
 
-type Status = 'due' | 'recover' | 'processing' | 'paid' | 'settled' | 'nothing_due';
+type Status = 'due' | 'recover' | 'processing' | 'invoiced' | 'paid' | 'settled' | 'nothing_due';
 
 type Rollup = {
   bookings: number;
@@ -50,6 +51,11 @@ type Rollup = {
   due_now_count: number;
   ledger_balance: number;
   processing: number;
+  invoiced_open: number;
+  open_invoices: Array<{ id: number; invoice_number: string; total: number; due_date?: string | null }>;
+  paid_today: number;
+  paid_today_count: number;
+  last_paid?: Payout | null;
   status: Status;
   day_payouts: Payout[];
 };
@@ -81,6 +87,10 @@ type Overview = {
     app_fee: number;
     payable_for_day: number;
     paid_for_day: number;
+    paid_today: number;
+    paid_today_count: number;
+    cafes_paid_today: number;
+    invoiced_open: number;
     due_now: number;
     to_recover: number;
     processing: number;
@@ -102,9 +112,12 @@ type Line = {
   gross: number;
   app_fee: number;
   hash_owes: number;
-  payout_status: 'paid' | 'processing' | 'unpaid' | 'nothing_due';
+  payout_status: 'paid' | 'processing' | 'unpaid' | 'nothing_due' | 'invoiced' | 'invoice_paid';
   payout_id?: number | null;
+  invoice_id?: number | null;
+  invoice_number?: string | null;
   utr?: string | null;
+  booking_status?: string | null;
 };
 
 type Detail = Rollup & { vendor_id: number; cafe_name: string; bank: Bank; lines: Line[]; payouts: Payout[] };
@@ -121,6 +134,7 @@ const STATUS_META: Record<Status, { label: string; tone: string }> = {
   due: { label: 'Due', tone: 'warn' },
   recover: { label: 'Owes Hash', tone: 'bad' },
   processing: { label: 'Processing', tone: 'neutral' },
+  invoiced: { label: 'Invoiced', tone: 'indigo' },
   paid: { label: 'Paid', tone: 'good' },
   settled: { label: 'Nothing to pay', tone: 'neutral' },
   nothing_due: { label: 'Nothing due', tone: 'neutral' },
@@ -187,10 +201,11 @@ function BankBlock({ bank }: { bank: Bank }) {
 }
 
 function downloadCsv(overview: Overview) {
-  const head = ['Cafe ID', 'Cafe', 'Bookings', 'Other sales', 'Collected by Hash', 'Collected by cafe', 'App fee', 'Payable for day', 'Paid for day', 'Carried forward', 'Due now', 'Status', 'Account holder', 'Account number', 'IFSC', 'UPI ID'];
+  const head = ['Cafe ID', 'Cafe', 'Bookings', 'Other sales', 'Gross', 'Collected by Hash', 'Collected by cafe', 'App fee', 'Payable for day', 'Carried forward', 'Due now', 'Paid on this day', 'UTRs', 'Invoiced (open)', 'Status', 'Account holder', 'Account number', 'IFSC', 'UPI ID'];
   const rows = overview.rows.map((r) => [
-    r.vendor_id, r.cafe_name, r.bookings, r.other_sales, r.collected_by_hash, r.collected_by_cafe, r.app_fee, r.payable_for_day,
-    r.paid_for_day, r.carried_forward, r.due_now, STATUS_META[r.status]?.label || r.status,
+    r.vendor_id, r.cafe_name, r.bookings, r.other_sales, r.gross, r.collected_by_hash, r.collected_by_cafe, r.app_fee, r.payable_for_day,
+    r.carried_forward, r.due_now, r.paid_today, r.day_payouts.filter((p) => p.status === 'SUCCESS').map((p) => p.utr).filter(Boolean).join(' '),
+    r.invoiced_open, STATUS_META[r.status]?.label || r.status,
     r.bank.account_holder_name || '', r.bank.account_number || '', r.bank.ifsc_code || '', r.bank.upi_id || '',
   ]);
   const csv = [head, ...rows].map((row) => row.map((cell) => `"${String(cell ?? '').replaceAll('"', '""')}"`).join(',')).join('\n');
@@ -201,8 +216,8 @@ function downloadCsv(overview: Overview) {
   URL.revokeObjectURL(link.href);
 }
 
-function CafePayoutDrawer({ api, vendorId, day, autoActive, onClose, onChanged }: {
-  api: Api; vendorId: number; day: string; autoActive: boolean; onClose: () => void; onChanged: () => void;
+function CafePayoutDrawer({ api, vendorId, day, autoActive, onClose, onChanged, onInvoice }: {
+  api: Api; vendorId: number; day: string; autoActive: boolean; onClose: () => void; onChanged: () => void; onInvoice: (vendorId: number) => void;
 }) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -306,10 +321,11 @@ function CafePayoutDrawer({ api, vendorId, day, autoActive, onClose, onChanged }
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="modal-panel payout-drawer" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">
+        <div className="modal-head payout-drawer-head">
+          <div className="payout-avatar">{(detail?.cafe_name || 'C').trim().charAt(0).toUpperCase()}</div>
           <div>
-            <h2>{detail?.cafe_name || `Cafe #${vendorId}`}</h2>
-            <p>Cafe #{vendorId} · {prettyDay(day)}</p>
+            <h2>{detail?.cafe_name || `Cafe #${vendorId}`} {detail ? <b className={`status-pill ${STATUS_META[detail.status]?.tone || 'neutral'}`}>{STATUS_META[detail.status]?.label}</b> : null}</h2>
+            <p>Cafe #{vendorId} · {prettyDay(day)}{detail?.last_paid ? ` · Last paid ${inr(detail.last_paid.amount)} on ${prettyStamp(detail.last_paid.paid_at)}${detail.last_paid.utr ? ` (UTR ${detail.last_paid.utr})` : ''}` : ''}</p>
           </div>
           <button className="icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </div>
@@ -325,7 +341,16 @@ function CafePayoutDrawer({ api, vendorId, day, autoActive, onClose, onChanged }
               <div><span>Earlier days unpaid</span><strong>{inr(detail.carried_forward)}</strong></div>
               <div className="payout-due"><span>Due now</span><strong>{inr(detail.due_now)}</strong><CopyButton value={detail.due_now > 0 ? detail.due_now.toFixed(2) : null} label="amount" /></div>
             </div>
-            {Math.abs(detail.ledger_balance - detail.due_now - detail.processing) > 0.009 && detail.ledger_balance !== detail.due_now ? (
+            {detail.paid_today_count ? (
+              <div className="payout-paid-banner">
+                <BadgeCheck size={18} />
+                <span><strong>Paid {inr(detail.paid_today)}</strong> on this day in {detail.paid_today_count} transfer{detail.paid_today_count > 1 ? 's' : ''}{detail.day_payouts.filter((p) => p.status === 'SUCCESS').map((p) => p.utr).filter(Boolean).length ? ` · UTR ${detail.day_payouts.filter((p) => p.status === 'SUCCESS').map((p) => p.utr).filter(Boolean).join(', ')}` : ''}. The cafe sees it as Paid by Hash, and its bookings no longer show pending.</span>
+              </div>
+            ) : null}
+            {detail.open_invoices.length ? (
+              <div className="action-notice indigo"><ReceiptIndianRupee size={16} /> Open invoice{detail.open_invoices.length > 1 ? 's' : ''} {detail.open_invoices.map((i) => `${i.invoice_number} (${inr(i.total)})`).join(', ')}. Those fees are billed separately, not netted from payouts.</div>
+            ) : null}
+            {Math.abs(detail.ledger_balance - detail.due_now - detail.processing + detail.invoiced_open) > 0.009 && detail.ledger_balance !== detail.due_now ? (
               <div className="action-notice warn">Older payouts recorded without bookings change the running balance to {inr(detail.ledger_balance)}. Due now only counts bookings not yet linked to a payout.</div>
             ) : null}
 
@@ -360,7 +385,14 @@ function CafePayoutDrawer({ api, vendorId, day, autoActive, onClose, onChanged }
                     <span>{inr(l.gross)}</span>
                     <span>{inr(l.app_fee)}</span>
                     <strong className={l.hash_owes < 0 ? 'payout-negative' : ''}>{inr(l.hash_owes)}</strong>
-                    <span>{l.payout_status === 'paid' ? <b className="status-pill good" title={l.utr || ''}>Paid</b> : l.payout_status === 'processing' ? <b className="status-pill">Processing</b> : l.payout_status === 'unpaid' ? <b className="status-pill warn">Unpaid</b> : '—'}</span>
+                    <span>
+                      {l.payout_status === 'paid' ? <b className="status-pill good" title={l.utr ? `UTR ${l.utr}` : ''}>Paid</b>
+                        : l.payout_status === 'processing' ? <b className="status-pill">Processing</b>
+                        : l.payout_status === 'unpaid' ? <b className="status-pill warn">{l.hash_owes < 0 ? 'To net' : 'Unpaid'}</b>
+                        : l.payout_status === 'invoiced' ? <b className="status-pill indigo" title={l.invoice_number || ''}>Invoiced</b>
+                        : l.payout_status === 'invoice_paid' ? <b className="status-pill good" title={l.invoice_number || ''}>Fee paid</b> : '—'}
+                      {l.utr && l.payout_status === 'paid' ? <small className="payout-sub">{l.utr}</small> : l.invoice_number ? <small className="payout-sub">{l.invoice_number}</small> : null}
+                    </span>
                   </div>
                 ))}
                 {!detail.lines.length ? <div className="empty-state">No transactions on this day and nothing unpaid from earlier days.</div> : null}
@@ -370,7 +402,10 @@ function CafePayoutDrawer({ api, vendorId, day, autoActive, onClose, onChanged }
             <section className="e2e-card payout-form">
               <h3>Record payout</h3>
               {selectedAmount <= 0 ? (
-                <p>{unpaid.length ? (selectedAmount < 0 ? `The selected rows net to ${inr(selectedAmount)}: this cafe owes Hash app fees, so there is nothing to pay.` : 'Select at least one unpaid row.') : 'Nothing is due to this cafe up to this day.'}</p>
+                <>
+                  <p>{unpaid.length ? (selectedAmount < 0 ? `The selected rows net to ${inr(selectedAmount)}: this cafe owes Hash platform fees, so there is nothing to pay. The fees are netted from its next payout, or you can bill them now.` : 'Select at least one unpaid row.') : 'Nothing is due to this cafe up to this day.'}</p>
+                  {detail.due_now < 0 ? <div className="inline-actions"><button className="action-button primary" onClick={() => onInvoice(vendorId)}><FilePlus2 size={15} /> Bill the fees on an invoice</button></div> : null}
+                </>
               ) : (
                 <>
                   <p>Transfer <strong>{inr(selectedAmount)}</strong> to the account above, then enter the UTR from your bank.</p>
@@ -527,13 +562,15 @@ function PayoutSettingsPanel({ api, onClose, onSaved }: { api: Api; onClose: () 
 
 export default function PayoutsPage({ api, query = '' }: { api: Api; query?: string }) {
   const today = istToday();
+  const [tab, setTab] = useState<'payouts' | 'invoices'>('payouts');
   const [day, setDay] = useState(today);
   const [data, setData] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [openVendor, setOpenVendor] = useState<number | null>(null);
   const [showSettings, setShowSettings] = useState(false);
-  const [filter, setFilter] = useState<'all' | 'due' | 'paid'>('all');
+  const [filter, setFilter] = useState<'all' | 'due' | 'paid' | 'owes'>('all');
+  const [composeFor, setComposeFor] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -550,93 +587,152 @@ export default function PayoutsPage({ api, query = '' }: { api: Api; query?: str
 
   useEffect(() => { void load(); }, [load]);
 
+  const counts = useMemo(() => {
+    const all = data?.rows || [];
+    return {
+      all: all.length,
+      due: all.filter((r) => r.status === 'due' || r.status === 'processing').length,
+      paid: all.filter((r) => r.paid_today_count > 0 || r.status === 'paid').length,
+      owes: all.filter((r) => r.status === 'recover' || r.status === 'invoiced').length,
+    };
+  }, [data]);
+
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (data?.rows || []).filter((r) => {
       if (q && !`${r.cafe_name} ${r.vendor_id}`.toLowerCase().includes(q)) return false;
-      if (filter === 'due') return r.status === 'due' || r.status === 'recover' || r.status === 'processing';
-      if (filter === 'paid') return r.status === 'paid';
+      if (filter === 'due') return r.status === 'due' || r.status === 'processing';
+      if (filter === 'paid') return r.paid_today_count > 0 || r.status === 'paid';
+      if (filter === 'owes') return r.status === 'recover' || r.status === 'invoiced';
       return true;
     });
   }, [data, query, filter]);
 
   const s = data?.summary;
   const auto = data?.auto_payout;
+  const openInvoiceFor = (vendorId: number) => { setOpenVendor(null); setComposeFor(vendorId); setTab('invoices'); };
 
   return (
     <section className="page-stack payouts-page">
-      <div className="hero-row compact-hero">
-        <div><h1>Cafe payouts</h1><p>What Hash owes each cafe at end of day, and the payouts made.</p></div>
-        <div className="inline-actions">
-          <button onClick={() => setDay(shiftDay(day, -1))} aria-label="Previous day">‹</button>
-          <label className="payout-date">Day (IST)<input type="date" value={day} max={today} onChange={(e) => e.target.value && setDay(e.target.value)} /></label>
-          <button onClick={() => setDay(shiftDay(day, 1))} disabled={day >= today} aria-label="Next day">›</button>
-          {day !== today ? <button onClick={() => setDay(today)}>Today</button> : null}
-          <button onClick={() => void load()} disabled={loading}><RefreshCcw size={15} className={loading ? 'spin' : ''} /> Refresh</button>
-          <button onClick={() => data && downloadCsv(data)} disabled={!data?.rows.length}><Download size={15} /> CSV</button>
-          <button onClick={() => setShowSettings(true)}><Settings size={15} /> Settings</button>
+      <div className="payout-hero">
+        <div>
+          <span className="payout-eyebrow"><Landmark size={14} /> Settlements</span>
+          <h1>Cafe payouts</h1>
+          <p>What Hash owes each cafe at end of day, the transfers made, and invoices for fees cafes owe Hash.</p>
+        </div>
+        <div className="payout-tabs" role="tablist">
+          <button role="tab" aria-selected={tab === 'payouts'} className={tab === 'payouts' ? 'active' : ''} onClick={() => setTab('payouts')}><Banknote size={15} /> Payouts</button>
+          <button role="tab" aria-selected={tab === 'invoices'} className={tab === 'invoices' ? 'active' : ''} onClick={() => setTab('invoices')}><ReceiptIndianRupee size={15} /> Invoices</button>
         </div>
       </div>
 
-      {error ? <div className="action-notice bad">{error}</div> : null}
-
-      {auto ? (
-        <div className={`action-notice ${auto.active ? 'good' : 'warn'} payout-auto`}>
-          {auto.active ? <Zap size={16} /> : <Wallet size={16} />}
-          <span>
-            {auto.active
-              ? `Auto payout is on: RazorpayX pays cafes with verified bank details every day at ${auto.eod_run_time} IST.${auto.last_run_at ? ` Last run ${prettyStamp(auto.last_run_at)}.` : ''}`
-              : 'Auto payout is off, so payouts are manual: transfer the amount, then mark it paid with the UTR. Add RazorpayX keys in Settings to automate it.'}
-          </span>
-        </div>
-      ) : null}
-
-      <div className="cafe-stats payout-stats">
-        <div className="metric-card tone-warn"><span className="metric-label">Due to cafes now</span><strong>{inr(s?.due_now || 0)}</strong><small>{s?.cafes_due || 0} cafes, includes unpaid earlier days</small></div>
-        <div className="metric-card tone-good"><span className="metric-label">Paid for this day</span><strong>{inr(s?.paid_for_day || 0)}</strong><small>{s?.processing ? `${inr(s.processing)} processing` : 'Recorded payouts'}</small></div>
-        <div className="metric-card tone-blue"><span className="metric-label">Collected by Hash</span><strong>{inr(s?.collected_by_hash || 0)}</strong><small>{s?.bookings || 0} bookings · {s?.transactions || 0} transactions</small></div>
-        <div className="metric-card"><span className="metric-label">App fees</span><strong>{inr(s?.app_fee || 0)}</strong><small>{s?.to_recover ? `${inr(s.to_recover)} to recover from cafes` : 'Hash revenue for the day'}</small></div>
-      </div>
-
-      <div className="inline-actions payout-filters" role="tablist">
-        {(['all', 'due', 'paid'] as const).map((f) => (
-          <button key={f} className={filter === f ? 'active' : ''} onClick={() => setFilter(f)}>{f === 'all' ? 'All cafes' : f === 'due' ? 'Needs payout' : 'Paid'}</button>
-        ))}
-        <small className="payout-hint">{data ? `${prettyDay(data.date)} · figures in IST · updated ${prettyStamp(data.generated_at)}` : ''}</small>
-      </div>
-
-      <div className="ops-table payouts-table">
-        <div className="ops-head">
-          <span>Cafe</span><span>Bookings</span><span>Hash collected</span><span>Cafe collected</span><span>App fee</span><span>Payable (day)</span><span>Earlier unpaid</span><span>Due now</span><span>Status</span><span />
-        </div>
-        {rows.map((r) => (
-          <div className="ops-row" key={r.vendor_id}>
-            <span className="payout-cafe">
-              <strong>{r.cafe_name}</strong>
-              <small className="payout-sub">
-                #{r.vendor_id} · {r.bank.configured ? `${r.bank.preferred_mode === 'UPI' ? 'UPI' : r.bank.bank_name || 'Bank'}${r.bank.verified ? '' : ' (not verified)'}` : 'No bank details'}
-              </small>
-            </span>
-            <span title={`${r.transactions} transactions`}>{r.bookings}{r.other_sales ? <small className="payout-sub">+{r.other_sales} other sale{r.other_sales > 1 ? 's' : ''}</small> : null}</span>
-            <span>{inr(r.collected_by_hash)}</span>
-            <span>{inr(r.collected_by_cafe)}</span>
-            <span>{inr(r.app_fee)}</span>
-            <span>{inr(r.payable_for_day)}</span>
-            <span>{r.carried_forward ? inr(r.carried_forward) : '—'}</span>
-            <strong className={r.due_now < 0 ? 'payout-negative' : ''}>{inr(r.due_now)}</strong>
-            <span><b className={`status-pill ${STATUS_META[r.status]?.tone || 'neutral'}`}>{STATUS_META[r.status]?.label || r.status}</b></span>
-            <button className={r.status === 'due' ? 'action-button primary' : ''} onClick={() => setOpenVendor(r.vendor_id)}>{r.status === 'due' ? <><CreditCard size={14} /> Pay</> : 'Details'}</button>
+      {tab === 'invoices' ? <InvoicesView api={api} query={query} composeFor={composeFor} onComposeDone={() => setComposeFor(null)} /> : (
+        <>
+          <div className="payout-toolbar">
+            <div className="payout-daypicker">
+              <button onClick={() => setDay(shiftDay(day, -1))} aria-label="Previous day">‹</button>
+              <label className="payout-date"><span>Day (IST)</span><input type="date" value={day} max={today} onChange={(e) => e.target.value && setDay(e.target.value)} /></label>
+              <button onClick={() => setDay(shiftDay(day, 1))} disabled={day >= today} aria-label="Next day">›</button>
+              {day !== today ? <button onClick={() => setDay(today)}>Today</button> : null}
+            </div>
+            <div className="inline-actions">
+              <button onClick={() => void load()} disabled={loading}><RefreshCcw size={15} className={loading ? 'spin' : ''} /> Refresh</button>
+              <button onClick={() => data && downloadCsv(data)} disabled={!data?.rows.length}><Download size={15} /> Export CSV</button>
+              <button onClick={() => setShowSettings(true)}><Settings size={15} /> Payout settings</button>
+            </div>
           </div>
-        ))}
-        {!rows.length && !loading ? (
-          <div className="empty-state payout-empty">
-            {data?.rows.length ? 'No cafes match this filter.' : <><Store size={18} /> No bookings on this day and nothing owed to any cafe.</>}
-          </div>
-        ) : null}
-      </div>
-      {s && s.to_recover > 0 ? <div className="action-notice warn"><AlertTriangle size={16} /> Some cafes owe Hash app fees on bookings paid at the cafe ({inr(s.to_recover)}). It is netted from their next payout automatically.</div> : null}
 
-      {openVendor !== null ? <CafePayoutDrawer api={api} vendorId={openVendor} day={day} autoActive={Boolean(auto?.active)} onClose={() => setOpenVendor(null)} onChanged={() => void load()} /> : null}
+          {error ? <div className="action-notice bad">{error}</div> : null}
+
+          {auto ? (
+            <div className={`payout-auto-banner ${auto.active ? 'on' : 'off'}`}>
+              {auto.active ? <Zap size={16} /> : <Wallet size={16} />}
+              <span>
+                {auto.active
+                  ? <><strong>Auto payout is on.</strong> RazorpayX pays cafes with verified bank details every day at {auto.eod_run_time} IST.{auto.last_run_at ? ` Last run ${prettyStamp(auto.last_run_at)}.` : ''}</>
+                  : <><strong>Manual payouts.</strong> Transfer the amount from your bank, then record it here with the UTR. Add RazorpayX keys in Payout settings to pay automatically at end of day.</>}
+              </span>
+            </div>
+          ) : null}
+
+          <div className="payout-stats premium-stats">
+            <div className="metric-card stat-amber">
+              <span className="metric-label"><HandCoins size={14} /> Due to cafes now</span>
+              <strong>{inr(s?.due_now || 0)}</strong>
+              <small>{s?.cafes_due ? `${s.cafes_due} cafe${s.cafes_due === 1 ? '' : 's'} to pay, including earlier days` : 'All cafes are paid up'}</small>
+            </div>
+            <div className="metric-card stat-green">
+              <span className="metric-label"><BadgeCheck size={14} /> Paid {day === today ? 'today' : 'this day'}</span>
+              <strong>{inr(s?.paid_today || 0)}</strong>
+              <small>{s?.paid_today_count ? `${s.paid_today_count} transfer${s.paid_today_count === 1 ? '' : 's'} to ${s.cafes_paid_today} cafe${s.cafes_paid_today === 1 ? '' : 's'}` : 'No transfers recorded'}{s?.processing ? ` · ${inr(s.processing)} processing` : ''}</small>
+            </div>
+            <div className="metric-card stat-indigo">
+              <span className="metric-label"><CreditCard size={14} /> Collected by Hash</span>
+              <strong>{inr(s?.collected_by_hash || 0)}</strong>
+              <small>{s?.bookings || 0} bookings · {s?.transactions || 0} transactions · {inr(s?.gross || 0)} gross</small>
+            </div>
+            <div className="metric-card stat-red">
+              <span className="metric-label"><ReceiptIndianRupee size={14} /> Owed to Hash</span>
+              <strong>{inr((s?.to_recover || 0) + (s?.invoiced_open || 0))}</strong>
+              <small>{s?.invoiced_open ? `${inr(s.invoiced_open)} invoiced · ` : ''}{inr(s?.to_recover || 0)} to net or invoice · {inr(s?.app_fee || 0)} fees today</small>
+            </div>
+          </div>
+
+          <div className="inline-actions payout-filters" role="tablist">
+            {(['all', 'due', 'paid', 'owes'] as const).map((f) => (
+              <button key={f} className={filter === f ? 'active' : ''} onClick={() => setFilter(f)}>
+                {f === 'all' ? 'All cafes' : f === 'due' ? 'Needs payout' : f === 'paid' ? 'Paid' : 'Owes Hash'}<span className="payout-count">{counts[f]}</span>
+              </button>
+            ))}
+            <small className="payout-hint">{data ? `${prettyDay(data.date)} · IST · updated ${prettyStamp(data.generated_at)}` : ''}</small>
+          </div>
+
+          <div className="ops-table payouts-table">
+            <div className="ops-head">
+              <span>Cafe</span><span>Sales</span><span>Hash collected</span><span>Cafe collected</span><span>App fee</span><span>Earlier unpaid</span><span>Due now</span><span>Paid</span><span>Status</span><span />
+            </div>
+            {rows.map((r) => {
+              const paidUtrs = r.day_payouts.filter((p) => p.status === 'SUCCESS').map((p) => p.utr).filter(Boolean);
+              return (
+                <div className={`ops-row payout-row-${r.status}`} key={r.vendor_id}>
+                  <span className="payout-cafe">
+                    <span className="payout-avatar sm">{r.cafe_name.trim().charAt(0).toUpperCase()}</span>
+                    <span>
+                      <strong>{r.cafe_name}</strong>
+                      <small className="payout-sub">
+                        #{r.vendor_id} · {r.bank.configured ? `${r.bank.preferred_mode === 'UPI' ? 'UPI' : r.bank.bank_name || 'Bank'}${r.bank.verified ? ' ✓' : ' (unverified)'}` : 'No bank details'}
+                      </small>
+                    </span>
+                  </span>
+                  <span title={`${r.transactions} transactions`}>{r.bookings} booking{r.bookings === 1 ? '' : 's'}<small className="payout-sub">{r.other_sales ? `+${r.other_sales} other · ` : ''}{inr(r.gross)}</small></span>
+                  <span>{inr(r.collected_by_hash)}</span>
+                  <span>{inr(r.collected_by_cafe)}</span>
+                  <span>{inr(r.app_fee)}</span>
+                  <span>{r.carried_forward ? inr(r.carried_forward) : '—'}</span>
+                  <strong className={r.due_now < 0 ? 'payout-negative' : r.due_now > 0 ? 'payout-amber' : ''}>{inr(r.due_now)}</strong>
+                  <span>{r.paid_today_count ? <><strong className="payout-positive">{inr(r.paid_today)}</strong><small className="payout-sub">{paidUtrs.length ? `UTR ${paidUtrs.join(', ')}` : `${r.paid_today_count} transfer${r.paid_today_count > 1 ? 's' : ''}`}</small></> : r.invoiced_open ? <small className="payout-sub">{inr(r.invoiced_open)} invoiced</small> : '—'}</span>
+                  <span><b className={`status-pill ${STATUS_META[r.status]?.tone || 'neutral'}`}>{STATUS_META[r.status]?.label || r.status}</b></span>
+                  <button className={r.status === 'due' ? 'action-button primary' : ''} onClick={() => setOpenVendor(r.vendor_id)}>{r.status === 'due' ? <><CreditCard size={14} /> Pay</> : 'Details'}</button>
+                </div>
+              );
+            })}
+            {!rows.length && !loading ? (
+              <div className="empty-state payout-empty">
+                {data?.rows.length ? 'No cafes match this filter.' : <><Store size={18} /> No bookings on this day and nothing owed to any cafe.</>}
+              </div>
+            ) : null}
+          </div>
+          {s && s.to_recover > 0 ? (
+            <div className="action-notice warn payout-recover">
+              <AlertTriangle size={16} />
+              <span>Some cafes owe Hash platform fees on bookings they collected ({inr(s.to_recover)}). They are netted from the next payout automatically, or you can bill them now.</span>
+              <button onClick={() => { setComposeFor(null); setTab('invoices'); }}><FilePlus2 size={14} /> Create invoices</button>
+            </div>
+          ) : null}
+        </>
+      )}
+
+      {openVendor !== null ? <CafePayoutDrawer api={api} vendorId={openVendor} day={day} autoActive={Boolean(auto?.active)} onClose={() => setOpenVendor(null)} onChanged={() => void load()} onInvoice={openInvoiceFor} /> : null}
       {showSettings ? <PayoutSettingsPanel api={api} onClose={() => setShowSettings(false)} onSaved={() => void load()} /> : null}
     </section>
   );
