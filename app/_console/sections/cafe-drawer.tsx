@@ -1,0 +1,261 @@
+'use client';
+
+import type { SectionProps } from '../shell';
+import { Drawer, Pill, Tabs, useMember } from '../ui';
+import { VendorActivity, VendorFollowups } from './cafe-followups';
+
+import { useCallback, useEffect, useState } from 'react';
+import { Trash2 } from 'lucide-react';
+import { VendorRow, VendorDetail, BookingQueueRow, apiRequest, optionalApiRequest, todayIso, dateInputValue, addDaysIso, classNames, statusTone } from '../lib';
+
+type CafeDetailTab = 'profile' | 'documents' | 'followups' | 'operations' | 'team' | 'plan' | 'bookings' | 'notices' | 'activity';
+
+export default function VendorDetailModal({ vendor: row, onClose, onChanged, navigate }: {
+  vendor: { vendor_id: number } & Partial<VendorRow>;
+  onClose: () => void;
+  onChanged: () => void;
+  navigate?: SectionProps['navigate'];
+}) {
+  const vendor = { cafe_name: 'Loading…', owner_name: '', status: 'pending_verification', ...row } as VendorRow;
+  const { can } = useMember();
+  const [detail, setDetail] = useState<VendorDetail | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [pin, setPin] = useState('');
+  const [password, setPassword] = useState('');
+  const [staffName, setStaffName] = useState('');
+  const [ownerMessage, setOwnerMessage] = useState('');
+  const [bookingQueue, setBookingQueue] = useState<BookingQueueRow[]>([]);
+  const [activeTab, setActiveTab] = useState<CafeDetailTab>('profile');
+  const [promotionPlan, setPromotionPlan] = useState('early_onboard');
+  const [manualPlan, setManualPlan] = useState(vendor.subscription?.package?.code || 'early_onboard');
+  const [manualStart, setManualStart] = useState(todayIso());
+  const [manualEnd, setManualEnd] = useState(addDaysIso(30));
+  const [manualAmount, setManualAmount] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [data, queueData] = await Promise.all([
+        apiRequest<{ vendor: VendorDetail }>(`admin/vendors/${vendor.vendor_id}`),
+        optionalApiRequest<{ queue?: BookingQueueRow[] }>(`admin/vendors/${vendor.vendor_id}/booking-queue`, { queue: [] }),
+      ]);
+      setDetail(data.vendor);
+      setBookingQueue(queueData.queue || []);
+    } catch (e) {
+      setDetail(null);
+      setError(e instanceof Error ? e.message : 'Unable to load live cafe details.');
+    } finally {
+      setLoading(false);
+    }
+  }, [vendor.vendor_id]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const runAction = async (label: string, fn: () => Promise<void>) => {
+    setError('');
+    setMessage('');
+    try {
+      await fn();
+      setMessage(label);
+      await load();
+      onChanged();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Action failed.');
+    }
+  };
+  const confirmAndRun = (prompt: string, label: string, fn: () => Promise<void>) => {
+    if (window.confirm(prompt)) void runAction(label, fn);
+  };
+
+  const applyManualPlan = () => {
+    const body = {
+      package_code: manualPlan,
+      immediate: true,
+      unit_amount: Number(manualAmount || 0),
+      period_start: manualStart,
+      period_end: manualEnd,
+    };
+    confirmAndRun(
+      `Apply ${manualPlan.replace('_', ' ')} from ${manualStart} to ${manualEnd}?`,
+      `Plan changed to ${manualPlan}.`,
+      () => apiRequest(`admin/vendors/${vendor.vendor_id}/subscriptions/change`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }).then(() => undefined)
+    );
+  };
+
+  const docs = detail?.documents || [];
+  const contact = detail?.contact;
+  const address = detail?.address;
+  const activeSubscription = detail?.subscriptions?.find((subscription) => subscription.is_active) || detail?.subscriptions?.[0];
+  const currentPlanName = activeSubscription?.package?.name || vendor.subscription?.package?.name || 'No plan';
+  const currentPlanStatus = activeSubscription?.is_active ? 'active now' : (activeSubscription?.status || vendor.subscription?.status || 'unknown');
+  const currentPlanSource = activeSubscription?.set_by_super_admin || vendor.subscription?.set_by_super_admin ? 'Super admin' : null;
+  const fullAddress = [address?.addressLine1, address?.addressLine2, address?.state, address?.pincode, address?.country]
+    .filter(Boolean)
+    .join(', ') || 'Address not provided';
+  const tabs: Array<{ id: CafeDetailTab; label: string }> = [
+    { id: 'profile', label: 'Cafe profile' },
+    { id: 'documents', label: `Documents${docs.length ? ` (${docs.length})` : ''}` },
+    { id: 'followups', label: 'Follow-ups' },
+    { id: 'operations', label: 'Operations' },
+    { id: 'team', label: 'Team' },
+    { id: 'plan', label: 'Plan' },
+    { id: 'bookings', label: `Bookings${bookingQueue.length ? ` (${bookingQueue.length})` : ''}` },
+    { id: 'notices', label: 'Messages' },
+    { id: 'activity', label: 'Activity' },
+  ];
+
+  return (
+    <Drawer
+      width={880}
+      title={detail?.cafe_name || vendor.cafe_name}
+      subtitle={<>Cafe #{vendor.vendor_id} · {detail?.owner_name || vendor.owner_name || 'Owner not set'} · <Pill tone={statusTone(detail?.status || vendor.status)}>{(detail?.status || vendor.status).replaceAll('_', ' ')}</Pill></>}
+      onClose={onClose}
+      actions={navigate ? <button type="button" className="cx-button small ghost" onClick={() => navigate('approval', { vendorId: vendor.vendor_id })}>Review documents</button> : null}
+    >
+        {loading ? <div className="action-notice">Loading cafe details…</div> : null}
+        {message ? <div className="action-notice good">{message}</div> : null}
+        {error ? <div className="action-notice bad">{error}</div> : null}
+        {!can('cafes.write') ? <div className="action-notice">Your role can view this cafe. Changes need an Operations, Admin or Owner account.</div> : null}
+
+        <Tabs value={activeTab} onChange={setActiveTab} tabs={tabs} />
+
+        <div className="detail-tab-content">
+          {activeTab === 'profile' ? <section className="profile-card">
+            <div className="profile-summary">
+              <span className="initials">{(detail?.cafe_name || vendor.cafe_name).split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>
+              <div><h3>{detail?.cafe_name || vendor.cafe_name}</h3><p>{detail?.description || 'Cafe profile and owner contact record.'}</p></div>
+              <span className={classNames('status-pill', statusTone(detail?.status || vendor.status))}>{(detail?.status || vendor.status).replaceAll('_', ' ')}</span>
+            </div>
+            <div className="profile-details-grid">
+              <div><span>Cafe name</span><strong>{detail?.cafe_name || vendor.cafe_name}</strong></div>
+              <div><span>Owner</span><strong>{detail?.owner_name || vendor.owner_name || 'Not provided'}</strong></div>
+              <div><span>Address</span><strong>{fullAddress}</strong></div>
+              <div><span>Contact number</span><strong>{contact?.phone || vendor.phone || 'Not provided'}</strong></div>
+              <div><span>Contact email</span><strong>{contact?.email || detail?.account_email || vendor.email || 'Not provided'}</strong></div>
+              <div><span>Account email</span><strong>{detail?.account_email || vendor.email || 'Not provided'}</strong></div>
+            </div>
+          </section> : null}
+
+          {activeTab === 'operations' ? <section className="e2e-card">
+            <h3>Status</h3>
+            <p>{detail?.status || vendor.status}</p>
+            <div className="inline-actions">
+              <button disabled={docs.length < 1 || docs.some((doc) => doc.status !== 'verified')} onClick={() => confirmAndRun('Activate this cafe? All documents must be verified.', 'Cafe activated.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/status`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'active' }),
+              }).then(() => undefined))}>Activate</button>
+              <button onClick={() => confirmAndRun('Suspend this cafe? Access may be interrupted immediately.', 'Cafe suspended.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/status`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'suspended' }),
+              }).then(() => undefined))}>Suspend</button>
+              <button className="danger" onClick={() => confirmAndRun('Deboard this cafe? This action removes its vendor record and cannot be undone.', 'Cafe deboarded.', () => apiRequest(`admin/vendors/${vendor.vendor_id}`, { method: 'DELETE' }).then(() => undefined))}><Trash2 size={14} /> Deboard</button>
+            </div>
+          </section> : null}
+
+          {activeTab === 'documents' ? <section className="e2e-card">
+            <h3>Documents</h3>
+            {docs.length ? docs.map((doc) => (
+              <div className="mini-row" key={doc.id}>
+                <span>{doc.document_type}</span>
+                <b className={classNames('doc-status', statusTone(doc.status))}>{doc.status}</b>
+              </div>
+            )) : <p>No document records returned.</p>}
+            <div className="inline-actions">
+              <button disabled={!docs.length} onClick={() => runAction('Documents marked verified.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/documents/verify`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ document_ids: docs.map((doc) => doc.id), status: 'verified' }),
+              }).then(() => undefined))}>Verify All</button>
+              <button disabled={!docs.length} onClick={() => confirmAndRun('Reject every listed document? The cafe owner will be notified.', 'Documents marked rejected.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/documents/verify`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ document_ids: docs.map((doc) => doc.id), status: 'rejected' }),
+              }).then(() => undefined))}>Reject Docs</button>
+            </div>
+          </section> : null}
+
+          {activeTab === 'operations' ? <section className="e2e-card">
+            <h3>Credentials</h3>
+            <div className="form-grid-compact two">
+              <label>New PIN<input value={pin} maxLength={4} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="auto if blank" /></label>
+              <label>Password<input value={password} onChange={(e) => setPassword(e.target.value)} placeholder="auto if blank" /></label>
+            </div>
+            <div className="inline-actions">
+              <button onClick={() => confirmAndRun('Reset this cafe PIN? The owner will need the new credentials.', 'PIN reset.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/credentials/reset-pin`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: pin || undefined }),
+              }).then(() => { setPin(''); }))}>Reset PIN</button>
+              <button onClick={() => confirmAndRun('Reset this cafe password and notify the owner?', 'Password reset.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/credentials/reset-password`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: password || undefined, notify: true }),
+              }).then(() => { setPassword(''); }))}>Reset Password</button>
+            </div>
+          </section> : null}
+
+          {activeTab === 'team' ? <section className="e2e-card">
+            <h3>Team Access</h3>
+            {(detail?.team_access?.staff || []).slice(0, 4).map((staff) => (
+              <div className="mini-row" key={staff.id}><span>{staff.name} · {staff.role}</span><div className="inline-actions"><b>{staff.is_active ? 'active' : 'inactive'}</b><button onClick={() => runAction(`Staff ${staff.is_active ? 'disabled' : 'enabled'}.`, () => apiRequest(`admin/vendors/${vendor.vendor_id}/team-access/staff/${staff.id}`, {
+                method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_active: !staff.is_active }),
+              }).then(() => undefined))}>{staff.is_active ? 'Disable' : 'Enable'}</button><button className="danger" onClick={() => runAction('Staff removed.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/team-access/staff/${staff.id}`, { method: 'DELETE' }).then(() => undefined))}>Remove</button></div></div>
+            ))}
+            <div className="form-grid-compact two">
+              <label>Staff Name<input value={staffName} onChange={(e) => setStaffName(e.target.value)} /></label>
+              <label>Role<input value="staff" readOnly /></label>
+            </div>
+            <button onClick={() => runAction('Staff added.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/team-access/staff`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: staffName, role: 'staff', is_active: true }),
+            }).then(() => { setStaffName(''); }))}>Add Staff</button>
+          </section> : null}
+
+          {activeTab === 'plan' ? <section className="e2e-card">
+            <h3>Subscription</h3>
+            <p>{currentPlanName} · {currentPlanStatus}{currentPlanSource ? ` · ${currentPlanSource}` : ''}</p>
+            {activeSubscription ? <div className="mini-row"><span>Active period</span><b>{dateInputValue(activeSubscription.period_start) || '-'} to {dateInputValue(activeSubscription.period_end) || '-'}</b></div> : null}
+            <div className="form-grid-compact four">
+              <label>Plan<select value={manualPlan} onChange={(event) => setManualPlan(event.target.value)}><option value="early_onboard">Early Onboard</option><option value="base">Base</option><option value="grow">Grow</option><option value="elite">Elite</option></select></label>
+              <label>From<input type="date" value={manualStart} onChange={(event) => setManualStart(event.target.value)} /></label>
+              <label>To<input type="date" value={manualEnd} min={manualStart || undefined} onChange={(event) => setManualEnd(event.target.value)} /></label>
+              <label>Amount<input type="number" min="0" value={manualAmount} onChange={(event) => setManualAmount(event.target.value)} placeholder="0" /></label>
+            </div>
+            <div className="inline-actions">
+              <button disabled={!manualPlan || !manualStart || !manualEnd} onClick={applyManualPlan}>Apply Period</button>
+              {['early_onboard', 'base', 'grow', 'elite'].map((code) => (
+                <button key={code} onClick={() => confirmAndRun(`Change this cafe to the ${code.replace('_', ' ')} plan?`, `Plan changed to ${code}.`, () => apiRequest(`admin/vendors/${vendor.vendor_id}/subscriptions/change`, {
+                  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ package_code: code, immediate: true }),
+                }).then(() => undefined))}>{code.replace('_', ' ')}</button>
+              ))}
+              <button onClick={() => confirmAndRun('Provision the default subscription plan for this cafe?', 'Default plan provisioned.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/subscriptions/provision-default`, { method: 'POST' }).then(() => undefined))}>Default Plan</button>
+            </div>
+          </section> : null}
+
+          {activeTab === 'bookings' ? <section className="e2e-card booking-queue-card">
+            <h3>Booking Queue</h3>
+            {bookingQueue.length ? bookingQueue.slice(0, 6).map((entry) => <div className="mini-row" key={entry.id}><span>#{entry.booking_id || entry.id} · Console {entry.console_id}</span><select value={entry.status} onChange={(event) => runAction('Queue entry updated.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/booking-queue/${entry.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: event.target.value }) }).then(() => undefined))}><option value="queued">Queued</option><option value="started">Started</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></div>) : <p>No queue entries for this cafe.</p>}
+          </section> : null}
+
+          {activeTab === 'notices' ? <section className="e2e-card">
+            <h3>Owner Notices</h3>
+            <label>Message<textarea value={ownerMessage} onChange={(event) => setOwnerMessage(event.target.value)} placeholder="Add an optional note for the cafe owner" /></label>
+            <label>Promotion plan<select value={promotionPlan} onChange={(event) => setPromotionPlan(event.target.value)}><option value="early_onboard">Early Onboard</option><option value="base">Base</option><option value="grow">Grow</option><option value="elite">Elite</option></select></label>
+            <div className="inline-actions">
+              <button onClick={() => confirmAndRun(`Send the ${promotionPlan.replace('_', ' ')} promotion to this cafe?`, 'Promotion email sent.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/notifications/promotion/early-onboard`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sent_by: 'super_admin_dashboard', message: ownerMessage || undefined, package_code: promotionPlan }),
+              }).then(() => undefined))}>Send Promotion</button>
+              <button onClick={() => confirmAndRun('Send this deactivation notice to the cafe owner?', 'Deactivation notice sent.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/notifications/deactivation`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: ownerMessage || 'Admin review', sent_by: 'super_admin_dashboard' }),
+              }).then(() => undefined))}>Send Notice</button>
+            </div>
+          </section> : null}
+
+          {activeTab === 'followups' ? <VendorFollowups vendorId={vendor.vendor_id} canWrite={can('cafes.write')} /> : null}
+          {activeTab === 'activity' ? <VendorActivity vendorId={vendor.vendor_id} /> : null}
+        </div>
+    </Drawer>
+  );
+}
