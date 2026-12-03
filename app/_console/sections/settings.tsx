@@ -60,7 +60,7 @@ function AccountTab() {
   return (
     <div className="cx-grid two">
       <section className="cx-card">
-        <div className="cx-card-head"><div><h2>Profile</h2><p>Ask an owner or admin to change your name or role.</p></div></div>
+        <div className="cx-card-head"><div><h2>Profile</h2></div></div>
         <dl className="cx-kv">
           <div><dt>Name</dt><dd>{member.name}</dd></div>
           <div><dt>Email</dt><dd>{member.email}</dd></div>
@@ -70,7 +70,7 @@ function AccountTab() {
         <p className="cx-muted small">Sessions last 12 hours. Five wrong passwords lock the account for 15 minutes.</p>
       </section>
       <form className="cx-card" onSubmit={submit}>
-        <div className="cx-card-head"><div><h2><KeyRound size={16} /> Change password</h2><p>At least 10 characters with upper and lower case letters and a number. Your other devices are signed out.</p></div></div>
+        <div className="cx-card-head"><div><h2><KeyRound size={16} /> Change password</h2></div></div>
         <Notice tone="good">{notice}</Notice>
         <Notice tone="bad">{error}</Notice>
         <label className="cx-field">Current password<input type="password" autoComplete="current-password" required value={form.current} onChange={(e) => setForm({ ...form, current: e.target.value })} /></label>
@@ -142,7 +142,7 @@ function TeamTab() {
       ) : null}
       <div className="cx-grid two-one">
         <section className="cx-card flush">
-          <div className="cx-card-head padded"><div><h2><Users size={16} /> Hash team</h2><p>Everyone who can sign in to this console.</p></div></div>
+          <div className="cx-card-head padded"><div><h2><Users size={16} /> Hash team</h2></div></div>
           <div className="cx-table">
             <div className="cx-tr head cols-team"><span>Member</span><span>Role</span><span>Last sign-in</span><span>Status</span><span /></div>
             {users === null ? <SkeletonRows rows={4} columns={5} /> : users.map((user) => {
@@ -172,7 +172,7 @@ function TeamTab() {
         </section>
         <div className="cx-stack tight">
           <form className="cx-card" onSubmit={add}>
-            <div className="cx-card-head"><div><h2><UserPlus size={16} /> Add a member</h2><p>They get a temporary password and pick their own on first sign-in.</p></div></div>
+            <div className="cx-card-head"><div><h2><UserPlus size={16} /> Add a member</h2></div></div>
             <label className="cx-field">Name<input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
             <label className="cx-field">Work email<input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
             <label className="cx-field">Role<select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>{roles.map((role) => <option key={role} value={role}>{role[0].toUpperCase() + role.slice(1)}</option>)}</select></label>
@@ -236,7 +236,7 @@ function EmailTab() {
       {!editable ? <Notice>Only owners and admins can change email settings.</Notice> : null}
       <div className="cx-grid two">
         <section className="cx-card">
-          <div className="cx-card-head"><div><h2><Mail size={16} /> Sender</h2><p>Who follow-up and onboarding emails come from. Leave blank to use the server default.</p></div></div>
+          <div className="cx-card-head"><div><h2><Mail size={16} /> Sender</h2></div></div>
           <div className="cx-form-grid">
             {field('sender_name', 'Sender name', { placeholder: 'Hash For Gamers', maxLength: 120 })}
             {field('sender_email', 'Sender email', { type: 'email', placeholder: settings.smtp.env_sender })}
@@ -248,7 +248,7 @@ function EmailTab() {
         </section>
         <div className="cx-stack tight">
           <section className="cx-card">
-            <div className="cx-card-head"><div><h2>Mail server</h2><p>Set on the hfg-onboard server (MAIL_SERVER, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD). Passwords never reach the browser.</p></div>
+            <div className="cx-card-head"><div><h2>Mail server</h2></div>
               {settings.smtp.configured ? <Pill tone="good">Configured</Pill> : <Pill tone="bad">Not configured</Pill>}</div>
             <dl className="cx-kv compact">
               <div><dt>Server</dt><dd>{settings.smtp.server || '—'}:{settings.smtp.port}</dd></div>
@@ -258,7 +258,7 @@ function EmailTab() {
             {editable ? <div className="cx-inline-form"><input type="email" className="cx-input" placeholder="Send test to (defaults to you)" value={testTo} onChange={(e) => setTestTo(e.target.value)} /><button type="button" className="cx-button" disabled={busy} onClick={() => void test()}><Send size={14} /> Send test</button></div> : null}
           </section>
           <section className="cx-card">
-            <div className="cx-card-head"><div><h2>Follow-up reminders</h2><p>Overdue email follow-ups for documents and onboarding can be chased automatically.</p></div></div>
+            <div className="cx-card-head"><div><h2>Follow-up reminders</h2></div></div>
             <label className="cx-switch"><input type="checkbox" disabled={!editable} checked={Boolean(form.auto_reminders_enabled)} onChange={(e) => setForm({ ...form, auto_reminders_enabled: e.target.checked })} /><span /> Send reminders automatically</label>
             <div className="cx-form-grid three">
               {field('default_followup_days', 'New follow-ups due in (days)', { type: 'number', min: 1, max: 30 })}
@@ -406,7 +406,7 @@ function AuditTab() {
   } as Record<string, string>)[entry.action] || describeChange(entry.action);
   return (
     <section className="cx-card flush">
-      <div className="cx-card-head padded"><div><h2>Audit log</h2><p>Every change made in the console and every sign-in. Request contents are never stored.</p></div></div>
+      <div className="cx-card-head padded"><div><h2>Audit log</h2></div></div>
       <Notice tone="bad">{error}</Notice>
       <div className="cx-table">
         <div className="cx-tr head cols-audit"><span>When</span><span>Who</span><span>What</span><span>Target</span><span>Result</span></div>

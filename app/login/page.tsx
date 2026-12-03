@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
 import { ArrowRight, Lock, ShieldCheck } from 'lucide-react';
 
-const LOGO = 'https://res.cloudinary.com/dxjjigepf/image/upload/v1774472024/hash_for_gamer_logo_d1v4wc.png';
+const LOGO = '/hash-for-gamers-logo.png';
 
 function safeNext(raw: string | null) {
   // Only same-site paths, never another origin.

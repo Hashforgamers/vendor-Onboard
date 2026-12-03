@@ -3,6 +3,7 @@
 import type { SectionProps } from '../shell';
 import { Drawer, Pill, Tabs, useMember } from '../ui';
 import { VendorActivity, VendorFollowups } from './cafe-followups';
+import { DocumentPreview, documentFileUrl, latestDocuments } from './verification';
 
 import { useCallback, useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
@@ -28,6 +29,7 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
   const [ownerMessage, setOwnerMessage] = useState('');
   const [bookingQueue, setBookingQueue] = useState<BookingQueueRow[]>([]);
   const [activeTab, setActiveTab] = useState<CafeDetailTab>('profile');
+  const [previewType, setPreviewType] = useState<string | null>(null);
   const [promotionPlan, setPromotionPlan] = useState('early_onboard');
   const [manualPlan, setManualPlan] = useState(vendor.subscription?.package?.code || 'early_onboard');
   const [manualStart, setManualStart] = useState(todayIso());
@@ -92,6 +94,8 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
   };
 
   const docs = detail?.documents || [];
+  const currentDocs = latestDocuments(docs).filter((d) => d.doc);
+  const verifiedDocs = currentDocs.filter((d) => d.doc?.status === 'verified').length;
   const contact = detail?.contact;
   const address = detail?.address;
   const activeSubscription = detail?.subscriptions?.find((subscription) => subscription.is_active) || detail?.subscriptions?.[0];
@@ -103,7 +107,7 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
     .join(', ') || 'Address not provided';
   const tabs: Array<{ id: CafeDetailTab; label: string }> = [
     { id: 'profile', label: 'Cafe profile' },
-    { id: 'documents', label: `Documents${docs.length ? ` (${docs.length})` : ''}` },
+    { id: 'documents', label: `Documents ${verifiedDocs}/4` },
     { id: 'followups', label: 'Follow-ups' },
     { id: 'operations', label: 'Operations' },
     { id: 'team', label: 'Team' },
@@ -149,7 +153,7 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
             <h3>Status</h3>
             <p>{detail?.status || vendor.status}</p>
             <div className="inline-actions">
-              <button disabled={docs.length < 1 || docs.some((doc) => doc.status !== 'verified')} onClick={() => confirmAndRun('Activate this cafe? All documents must be verified.', 'Cafe activated.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/status`, {
+              <button disabled={currentDocs.length < 1 || verifiedDocs !== currentDocs.length} onClick={() => confirmAndRun('Activate this cafe? All documents must be verified.', 'Cafe activated.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/status`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'active' }),
               }).then(() => undefined))}>Activate</button>
               <button onClick={() => confirmAndRun('Suspend this cafe? Access may be interrupted immediately.', 'Cafe suspended.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/status`, {
@@ -161,23 +165,26 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
 
           {activeTab === 'documents' ? <section className="e2e-card">
             <h3>Documents</h3>
-            {docs.length ? docs.map((doc) => (
-              <div className="mini-row" key={doc.id}>
-                <span>{doc.document_type}</span>
-                <b className={classNames('doc-status', statusTone(doc.status))}>{doc.status}</b>
-              </div>
-            )) : <p>No document records returned.</p>}
-            <div className="inline-actions">
-              <button disabled={!docs.length} onClick={() => runAction('Documents marked verified.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/documents/verify`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ document_ids: docs.map((doc) => doc.id), status: 'verified' }),
-              }).then(() => undefined))}>Verify All</button>
-              <button disabled={!docs.length} onClick={() => confirmAndRun('Reject every listed document? The cafe owner will be notified.', 'Documents marked rejected.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/documents/verify`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ document_ids: docs.map((doc) => doc.id), status: 'rejected' }),
-              }).then(() => undefined))}>Reject Docs</button>
+            <div className="vx-doc-list">
+              {latestDocuments(docs).map((d) => (
+                <div className={classNames('vx-doc-row', previewType === d.type && 'open')} key={d.type}>
+                  <button type="button" className="vx-doc-row-head" disabled={!d.doc} onClick={() => setPreviewType(previewType === d.type ? null : d.type)}>
+                    <strong>{d.label}</strong>
+                    <span>{d.doc?.uploaded_at ? new Date(d.doc.uploaded_at).toLocaleDateString('en-IN') : 'Not uploaded'}</span>
+                    <b className={classNames('doc-status', statusTone(d.doc?.status || 'pending'))}>{d.doc ? (d.doc.status === 'verified' ? 'approved' : d.doc.status === 'rejected' ? 're-upload asked' : 'to review') : 'missing'}</b>
+                  </button>
+                  {previewType === d.type && d.doc ? <div className="vx-doc-row-body">
+                    <div className="vx-preview small"><DocumentPreview vendorId={vendor.vendor_id} doc={d.doc} /></div>
+                    <div className="inline-actions">
+                      <a className="cx-button small ghost" href={documentFileUrl(vendor.vendor_id, d.doc.id)} target="_blank" rel="noreferrer">Open</a>
+                      {can('cafes.write') && d.doc.status !== 'verified' ? <button onClick={() => runAction(`${d.label} approved.`, () => apiRequest(`admin/vendors/${vendor.vendor_id}/documents/verify`, {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document_ids: [d.doc!.id], status: 'verified', notify: false }),
+                      }).then(() => undefined))}>Approve</button> : null}
+                      {can('cafes.write') && navigate ? <button onClick={() => navigate('approval', { vendorId: vendor.vendor_id })}>Review in Verification</button> : null}
+                    </div>
+                  </div> : null}
+                </div>
+              ))}
             </div>
           </section> : null}
 

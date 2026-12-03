@@ -92,7 +92,7 @@ export default function OnboardCafeModal({ onClose, onCreated }: { onClose: () =
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-panel compact-modal" onClick={(event) => event.stopPropagation()}>
         <div className="modal-head">
-          <div><h2>Onboard Cafe</h2><p>Create a vendor record with starter inventory and hours.</p></div>
+          <div><h2>Onboard Cafe</h2></div>
           <button className="icon-button" onClick={onClose}><X size={18} /></button>
         </div>
         {error ? <div className="action-notice bad">{error}</div> : null}

@@ -110,7 +110,7 @@ export default function SubscriptionsPage() {
           <div className="ops-row" key={row.id}>
             <div><strong>{row.cafe_name}</strong><small className="source-note">#{row.vendor_id} · {row.owner_name || 'No owner'}</small></div><span>{row.package?.name || row.package?.code || '-'}{row.set_by_super_admin ? <small className="source-note">Super admin</small> : null}</span><span><b className={classNames('status-pill', row.is_active ? 'good' : statusTone(row.status))}>{row.is_active ? 'active now' : row.status}</b></span><span>{dateInputValue(row.period_end) || '-'}</span>
             <button aria-expanded={editingId === row.vendor_id} onClick={() => setEditingId(editingId === row.vendor_id ? null : row.vendor_id)}>Manage</button>
-            {editingId === row.vendor_id && <div className="subscription-editor"><h3>Manage {row.cafe_name}</h3><p>Assign a plan and its access period. This is an admin override.</p><label>Plan
+            {editingId === row.vendor_id && <div className="subscription-editor"><h3>Manage {row.cafe_name}</h3><label>Plan
             <select value={planByVendor[row.vendor_id] || ''} onChange={(e) => setPlanByVendor((prev) => ({ ...prev, [row.vendor_id]: e.target.value }))}><option value="">Choose plan</option>{plans.filter((plan) => plan.enabled).map((plan) => <option key={plan.code} value={plan.code}>{plan.name}</option>)}</select></label>
             <div className="subscription-period-controls">
               <label>Starts<input type="date" aria-label={`Plan start for ${row.cafe_name}`} value={period.start} onChange={(e) => setPeriodByVendor((prev) => ({ ...prev, [row.vendor_id]: { ...period, start: e.target.value } }))} /></label>

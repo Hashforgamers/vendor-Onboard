@@ -152,7 +152,8 @@ export function InvoiceDocument({ invoice }: { invoice: Invoice }) {
       {stamp ? <div className={`invoice-stamp ${stamp.toLowerCase()}`}>{stamp}</div> : null}
       <header className="invoice-top">
         <div className="invoice-brand">
-          <div className="invoice-logo">#</div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="invoice-logo" src="/hash-for-gamers-logo.png" alt="Hash For Gamers" width={56} height={56} />
           <div>
             <h2>{issuer.business_name || 'Hash For Gamers'}</h2>
             {issuer.address ? <p className="invoice-pre">{issuer.address}</p> : null}

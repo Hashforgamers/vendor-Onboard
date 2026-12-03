@@ -7,7 +7,7 @@ import type { SectionProps } from '../shell';
 import { EmptyState, Notice, Pill, StatCard, errorText, formatDate, relativeTime, useMember } from '../ui';
 
 type Summary = {
-  cafes: { total: number; active: number; onboarding: number; paused: number; rejected: number; new_7d: number; live_this_month: number };
+  cafes: { total: number; active: number; live: number; hidden: number; onboarding: number; paused: number; rejected: number; new_7d: number; live_this_month: number };
   documents: { cafes_to_review: number; documents_to_review: number; cafes_awaiting_reupload: number };
   followups: { open: number; overdue: number; due_today: number; done_7d: number };
   leads: { open: number; new_7d: number; submitted: number };
@@ -57,7 +57,7 @@ export default function OverviewSection({ navigate }: SectionProps) {
     { label: 'Leads in progress', value: s.leads.open, action: () => navigate('leads') },
     { label: 'Registered, not live', value: s.cafes.onboarding, action: () => navigate('cafes', { tab: 'onboarding' }) },
     { label: 'Documents to review', value: s.documents.cafes_to_review, action: () => navigate('approval') },
-    { label: 'Live cafes', value: s.cafes.active, action: () => navigate('cafes', { tab: 'onboarded' }) },
+    { label: 'Live in app', value: s.cafes.live, action: () => navigate('cafes', { tab: 'live' }) },
   ] : [];
   const funnelMax = Math.max(1, ...funnel.map((f) => f.value));
   const today = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' }).format(new Date());
@@ -65,11 +65,7 @@ export default function OverviewSection({ navigate }: SectionProps) {
   return (
     <div className="cx-stack">
       <header className="cx-hero">
-        <div>
-          <span className="cx-eyebrow">{today}</span>
-          <h1>{greeting()}, {member?.name.split(' ')[0]}</h1>
-          <p>Here&apos;s what needs the Hash team today.</p>
-        </div>
+        <h1>{greeting()}, {member?.name.split(' ')[0]} <small>{today}</small></h1>
         <div className="cx-header-actions">
           <button className="cx-button ghost" onClick={() => void load()} disabled={refreshing}><RefreshCcw size={15} className={refreshing ? 'spin' : ''} /> Refresh</button>
           {can('cafes.write') ? <button className="cx-button" onClick={() => navigate('approval')}><ClipboardCheck size={15} /> Review documents</button> : null}
@@ -80,7 +76,7 @@ export default function OverviewSection({ navigate }: SectionProps) {
       <Notice tone="bad" onClose={() => setError('')}>{error}</Notice>
 
       <div className="cx-stat-grid six">
-        <StatCard label="Live cafes" icon={Store} tone="good" loading={!s} value={s?.cafes.active.toLocaleString('en-IN')} hint={s ? `${s.cafes.live_this_month} went live this month` : null} onClick={() => navigate('cafes', { tab: 'onboarded' })} />
+        <StatCard label="Live in app" icon={Store} tone="good" loading={!s} value={s?.cafes.live.toLocaleString('en-IN')} hint={s ? `${s.cafes.hidden} active but hidden` : null} onClick={() => navigate('cafes', { tab: 'live' })} />
         <StatCard label="In onboarding" icon={Sparkles} tone="accent" loading={!s} value={s?.cafes.onboarding.toLocaleString('en-IN')} hint={s ? `${s.cafes.new_7d} registered this week` : null} onClick={() => navigate('cafes', { tab: 'onboarding' })} />
         <StatCard label="Documents to review" icon={ClipboardCheck} tone={s?.documents.documents_to_review ? 'warn' : 'neutral'} loading={!s} value={s?.documents.documents_to_review.toLocaleString('en-IN')} hint={s ? `${s.documents.cafes_to_review} cafes waiting` : null} onClick={() => navigate('approval')} />
         <StatCard label="Awaiting re-upload" icon={FileWarning} tone={s?.documents.cafes_awaiting_reupload ? 'bad' : 'neutral'} loading={!s} value={s?.documents.cafes_awaiting_reupload.toLocaleString('en-IN')} hint="cafes with rejected documents" onClick={() => navigate('approval', { tab: 'awaiting_reupload' })} />
@@ -89,7 +85,7 @@ export default function OverviewSection({ navigate }: SectionProps) {
       </div>
 
       <section className="cx-card">
-        <div className="cx-card-head"><div><h2>Onboarding pipeline</h2><p>From first form visit to a live cafe. Select a stage to work on it.</p></div></div>
+        <div className="cx-card-head"><div><h2>Onboarding pipeline</h2></div></div>
         <div className="cx-funnel">
           {s ? funnel.map((stage, index) => (
             <button type="button" key={stage.label} className="cx-funnel-stage" onClick={stage.action}>
@@ -105,7 +101,7 @@ export default function OverviewSection({ navigate }: SectionProps) {
       <div className="cx-grid two">
         <section className="cx-card">
           <div className="cx-card-head">
-            <div><h2>Follow-ups</h2><p>Oldest first. Done ones drop off.</p></div>
+            <div><h2>Follow-ups</h2></div>
             <button className="cx-link" onClick={() => navigate('followups')}>All follow-ups <ArrowRight size={14} /></button>
           </div>
           {followups === null ? <div className="cx-list-skeleton" /> : followups.length ? (
@@ -129,7 +125,7 @@ export default function OverviewSection({ navigate }: SectionProps) {
 
         <section className="cx-card">
           <div className="cx-card-head">
-            <div><h2>Verification queue</h2><p>Cafes waiting longest for a document review.</p></div>
+            <div><h2>Verification queue</h2></div>
             <button className="cx-link" onClick={() => navigate('approval')}>Open queue <ArrowRight size={14} /></button>
           </div>
           {queue === null ? <div className="cx-list-skeleton" /> : queue.length ? (
@@ -149,7 +145,7 @@ export default function OverviewSection({ navigate }: SectionProps) {
       <div className="cx-grid two-one">
         <section className="cx-card">
           <div className="cx-card-head">
-            <div><h2>Recently registered</h2><p>Newest cafes and how far their verification got.</p></div>
+            <div><h2>Recently registered</h2></div>
             <button className="cx-link" onClick={() => navigate('cafes', { tab: 'all' })}>All cafes <ArrowRight size={14} /></button>
           </div>
           <div className="cx-table">
@@ -166,12 +162,13 @@ export default function OverviewSection({ navigate }: SectionProps) {
           </div>
         </section>
         <section className="cx-card">
-          <div className="cx-card-head"><div><h2>Health</h2><p>Last 7 days</p></div></div>
+          <div className="cx-card-head"><div><h2>Health</h2></div></div>
           <dl className="cx-kv">
             <div><dt><MailCheck size={15} /> Emails sent</dt><dd>{s?.emails.sent_7d ?? '—'}</dd></div>
             <div><dt><FileWarning size={15} /> Emails failed</dt><dd className={classNames(s?.emails.failed_7d ? 'bad' : '')}>{s?.emails.failed_7d ?? '—'}</dd></div>
             <div><dt><BadgeCheck size={15} /> Follow-ups closed</dt><dd>{s?.followups.done_7d ?? '—'}</dd></div>
-            <div><dt><Store size={15} /> Paused cafes</dt><dd>{s?.cafes.paused ?? '—'}</dd></div>
+            <div><dt><Store size={15} /> Active, hidden from app</dt><dd>{s?.cafes.hidden ?? '—'}</dd></div>
+            <div><dt><Store size={15} /> Suspended cafes</dt><dd>{s?.cafes.paused ?? '—'}</dd></div>
             <div><dt><Store size={15} /> Total cafes</dt><dd>{s?.cafes.total ?? '—'}</dd></div>
           </dl>
           {s?.emails.failed_7d ? <button className="cx-link" onClick={() => navigate('settings', { tab: 'email-log' })}>See failed emails <ArrowRight size={14} /></button> : null}

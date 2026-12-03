@@ -3311,7 +3311,7 @@ input::placeholder, textarea::placeholder { color: #98a2b3; }
 .invoice-doc p { margin: 0; }
 .invoice-top { display: flex; justify-content: space-between; gap: 24px; padding-bottom: 22px; border-bottom: 2px solid #1f2b6b; }
 .invoice-brand { display: flex; gap: 14px; max-width: 55%; }
-.invoice-logo { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 11px; background: linear-gradient(135deg, #1f2b6b, #5b6cf0); color: #fff; font-size: 24px; font-weight: 800; }
+.invoice-logo { flex: none; display: block; width: 56px; height: 56px; border-radius: 12px; object-fit: cover; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .invoice-brand h2 { font-size: 17px; margin-bottom: 4px; }
 .invoice-brand p { color: #57627a; font-size: 11.5px; }
 .invoice-title { text-align: right; }

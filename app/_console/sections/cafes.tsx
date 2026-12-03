@@ -8,22 +8,25 @@ import { EmptyState, Notice, PageHeader, Pager, Pagination, Pill, SearchField, S
 import VendorDetailModal from './cafe-drawer';
 import OnboardCafeModal from './onboard-cafe';
 
-type Stage = 'onboarded' | 'onboarding' | 'documents' | 'paused' | 'rejected' | 'all';
+type Stage = 'live' | 'hidden' | 'onboarding' | 'documents' | 'paused' | 'rejected' | 'all';
 const STAGES: Array<{ id: Stage; label: string }> = [
-  { id: 'onboarded', label: 'Live' },
+  { id: 'live', label: 'Live in app' },
+  { id: 'hidden', label: 'Hidden from app' },
   { id: 'onboarding', label: 'Onboarding' },
-  { id: 'documents', label: 'Documents incomplete' },
-  { id: 'paused', label: 'Paused' },
+  { id: 'documents', label: 'Documents pending' },
+  { id: 'paused', label: 'Suspended' },
   { id: 'rejected', label: 'Rejected' },
   { id: 'all', label: 'All' },
 ];
+const REQUIRED_DOCUMENTS = 4;
+const stageFromTab = (tab?: string | null): Stage => (tab === 'onboarded' ? 'live' : STAGES.some((s) => s.id === tab) ? tab as Stage : 'live');
 const PER_PAGE = 25;
 
 type Counts = Partial<Record<Stage, number>>;
 
 export default function CafesSection({ openVendorId, tab, navigate }: SectionProps) {
   const { can } = useMember();
-  const [stage, setStage] = useState<Stage>(() => (STAGES.some((s) => s.id === tab) ? tab as Stage : 'onboarded'));
+  const [stage, setStage] = useState<Stage>(() => stageFromTab(tab));
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('newest');
   const [page, setPage] = useState(1);
@@ -62,8 +65,8 @@ export default function CafesSection({ openVendorId, tab, navigate }: SectionPro
   useEffect(() => { void load(); }, [load]);
 
   const loadCounts = useCallback(() => {
-    apiRequest<{ cafes: { total: number; active: number; onboarding: number; paused: number; rejected: number } }>('admin/console/summary')
-      .then((s) => setCounts({ all: s.cafes.total, onboarded: s.cafes.active, onboarding: s.cafes.onboarding, paused: s.cafes.paused, rejected: s.cafes.rejected }))
+    apiRequest<{ cafes: { total: number; live: number; hidden: number; onboarding: number; paused: number; rejected: number } }>('admin/console/summary')
+      .then((s) => setCounts({ all: s.cafes.total, live: s.cafes.live, hidden: s.cafes.hidden, onboarding: s.cafes.onboarding, paused: s.cafes.paused, rejected: s.cafes.rejected }))
       .catch(() => undefined);
   }, []);
   useEffect(() => { loadCounts(); }, [loadCounts]);
@@ -82,9 +85,9 @@ export default function CafesSection({ openVendorId, tab, navigate }: SectionPro
         all.push(...(data.vendors || []));
         if (p >= data.pagination.total_pages) break;
       }
-      const lines = [['Cafe ID', 'Cafe', 'Owner', 'Email', 'Phone', 'City', 'Status', 'Documents verified', 'Plan', 'Registered'],
-        ...all.map((v) => [v.vendor_id, v.cafe_name, v.owner_name, v.email || '', v.phone || '', cityForVendor(v), v.status,
-          `${v.documents?.verified || 0}/${v.documents?.total || 0}`, v.subscription?.package?.name || '', v.created_at || ''])];
+      const lines = [['Cafe ID', 'Cafe', 'Owner', 'Email', 'Phone', 'City', 'Status', 'Live in app', 'Documents verified', 'Plan', 'Registered'],
+        ...all.map((v) => [v.vendor_id, v.cafe_name, v.owner_name, v.email || '', v.phone || '', cityForVendor(v), v.status, v.live_in_app ? 'yes' : (v.hidden_reason || 'no'),
+          `${v.documents?.verified || 0}/${REQUIRED_DOCUMENTS}`, v.subscription?.package?.name || '', v.created_at || ''])];
       const csv = lines.map((line) => line.map((value) => {
         let text = String(value ?? '');
         if (/^[=+@\-\t\r]/.test(text)) text = `'${text}`;
@@ -99,15 +102,35 @@ export default function CafesSection({ openVendorId, tab, navigate }: SectionPro
     } catch (e) { setError(errorText(e, 'Export failed.')); } finally { setExporting(false); }
   };
 
+  const [suspending, setSuspending] = useState(false);
+  const suspendHidden = async () => {
+    const total = counts.hidden ?? pagination?.total ?? 0;
+    if (!total || !window.confirm(`Suspend all ${total} cafes that are active but hidden from the app? They stop showing as active here and can be re-activated one by one.`)) return;
+    setSuspending(true);
+    setError('');
+    try {
+      const ids: number[] = [];
+      for (let p = 1; p <= 10; p++) {
+        const data = await apiRequest<{ vendors: VendorRow[]; pagination: Pagination }>(`admin/vendors?${new URLSearchParams({ lite: '1', stage: 'hidden', page: String(p), per_page: '100' })}`);
+        ids.push(...(data.vendors || []).map((v) => v.vendor_id));
+        if (p >= data.pagination.total_pages) break;
+      }
+      if (ids.length) {
+        await apiRequest('admin/vendors/bulk-status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vendor_ids: ids, status: 'suspended' }) });
+      }
+      setStage('paused');
+      refresh();
+    } catch (e) { setError(errorText(e, 'Could not suspend the cafes.')); } finally { setSuspending(false); }
+  };
+
   const closeDrawer = () => { setSelected(null); if (openVendorId) navigate('cafes', { tab: stage }); };
 
   return (
     <div className="cx-stack">
       <PageHeader
-        eyebrow="Cafes"
-        title="All cafes"
-        description="Every cafe on Hash, from first registration to live. Lists load 25 at a time."
+        title="Cafes"
         actions={<>
+          {stage === 'hidden' && can('cafes.write') && (counts.hidden || 0) > 0 ? <button className="cx-button danger-ghost" onClick={() => void suspendHidden()} disabled={suspending}>{suspending ? 'Suspending…' : `Suspend all ${counts.hidden}`}</button> : null}
           <button className="cx-button ghost" onClick={refresh} disabled={loading}><RefreshCcw size={15} className={loading ? 'spin' : ''} /> Refresh</button>
           <button className="cx-button" onClick={() => void exportCsv()} disabled={exporting}><Download size={15} /> {exporting ? 'Exporting…' : 'Export CSV'}</button>
           {can('cafes.write') ? <button className="cx-button primary" onClick={() => setShowOnboard(true)}><Plus size={15} /> Onboard cafe</button> : null}
@@ -141,12 +164,15 @@ export default function CafesSection({ openVendorId, tab, navigate }: SectionPro
                   <span><strong>{cafe.cafe_name}</strong><small>#{cafe.vendor_id} · {cityForVendor(cafe)}</small></span>
                 </span>
                 <span className="cx-cell-main"><strong>{cafe.owner_name || '—'}</strong><small>{cafe.phone || cafe.email || 'No contact'}</small></span>
-                <span><Pill tone={statusTone(cafe.status)}>{cafe.status.replaceAll('_', ' ')}</Pill></span>
-                <span className="cx-progress-cell">
-                  <b className={docs.is_fully_verified ? 'done' : ''}><i style={{ width: `${docs.total ? (docs.verified / docs.total) * 100 : 0}%` }} /></b>
-                  {docs.total ? `${docs.verified}/${docs.total}` : 'None'}
+                <span className="cx-cell-main">
+                  {cafe.live_in_app ? <Pill tone="good">Live in app</Pill> : <Pill tone={cafe.status === 'active' ? 'warn' : statusTone(cafe.status)}>{cafe.status === 'active' ? 'Hidden' : cafe.status.replaceAll('_', ' ')}</Pill>}
+                  {cafe.hidden_reason ? <small>{cafe.hidden_reason}</small> : null}
                 </span>
-                <span className="cx-cell-main"><strong>{cafe.subscription?.package?.name || '—'}</strong><small>{cafe.subscription?.is_active ? 'active' : cafe.subscription?.status && cafe.subscription.status !== 'none' ? cafe.subscription.status : ''}{cafe.subscription?.amount_paid ? ` · ${formatMoney(Number(cafe.subscription.amount_paid))}` : ''}</small></span>
+                <span className="cx-progress-cell">
+                  <b className={docs.verified >= REQUIRED_DOCUMENTS ? 'done' : ''}><i style={{ width: `${Math.min(100, (docs.verified / REQUIRED_DOCUMENTS) * 100)}%` }} /></b>
+                  {docs.verified}/{REQUIRED_DOCUMENTS}
+                </span>
+                <span className="cx-cell-main"><strong>{cafe.subscription?.package?.name || '—'}</strong><small>{cafe.subscription?.is_active ? 'active' : cafe.subscription?.status && cafe.subscription.status !== 'none' ? 'ended' : ''}{cafe.subscription?.amount_paid ? ` · ${formatMoney(Number(cafe.subscription.amount_paid))}` : ''}</small></span>
                 <span>{formatDate(cafe.created_at)}</span>
               </button>
             );
