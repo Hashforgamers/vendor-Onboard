@@ -22,6 +22,8 @@ export type ModuleId =
   | 'notification-context';
 
 export type VendorRow = {
+  live_in_app?: boolean;
+  hidden_reason?: string | null;
   vendor_id: number;
   cafe_name: string;
   owner_name: string;
@@ -174,7 +176,7 @@ export type SubscriptionRow = {
 
 export type BookingQueueRow = { id: number; booking_id?: number | null; console_id: number; game_id: number; user_id?: number | null; status: string; start_time?: string | null; end_time?: string | null };
 
-export const HASH_LOGO_URL = 'https://res.cloudinary.com/dxjjigepf/image/upload/v1774472024/hash_for_gamer_logo_d1v4wc.png';
+export const HASH_LOGO_URL = '/hash-for-gamers-logo.png';
 
 export class ApiError extends Error {
   status: number;

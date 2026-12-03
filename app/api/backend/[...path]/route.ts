@@ -72,6 +72,14 @@ async function proxy(request: NextRequest, pathSegments: string[]): Promise<Next
 
   try {
     const upstream = await fetch(targetUrl, { method, headers, body, cache: "no-store" });
+    const upstreamType = upstream.headers.get("content-type") || "application/json";
+    if (!/json|text\//i.test(upstreamType)) {
+      // Files (document previews, PDFs, images): pass the bytes through untouched.
+      const fileHeaders = new Headers({ "content-type": upstreamType, "cache-control": "private, no-store", "x-content-type-options": "nosniff" });
+      const disposition = upstream.headers.get("content-disposition");
+      if (disposition) fileHeaders.set("content-disposition", disposition);
+      return new NextResponse(await upstream.arrayBuffer(), { status: upstream.status, headers: fileHeaders });
+    }
     const responseText = await upstream.text();
     if (isWhatsApp && upstream.status === 401) {
       return NextResponse.json({error:"The super-admin and booking service SUPER_ADMIN_API_KEY values do not match. Set the same value in both deployments."},{status:503});

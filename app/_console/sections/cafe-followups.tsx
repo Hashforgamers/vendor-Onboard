@@ -181,7 +181,7 @@ export function VendorFollowups({ vendorId, canWrite }: { vendorId: number; canW
       <Notice tone="good" onClose={() => setNotice('')}>{notice}</Notice>
       <Notice tone="bad" onClose={() => setError('')}>{error}</Notice>
       <section className="e2e-card">
-        <div className="cx-card-head"><div><h3><AlarmClock size={16} /> Follow-ups</h3><p>Requesting documents opens one automatically. Overdue email follow-ups get reminders if auto reminders are on in Settings → Email.</p></div>
+        <div className="cx-card-head"><div><h3><AlarmClock size={16} /> Follow-ups</h3></div>
           {canWrite && !showForm ? <button className="cx-button small" onClick={() => setShowForm(true)}><Plus size={14} /> Add</button> : null}</div>
         {showForm ? <FollowupForm vendorId={vendorId} onCancel={() => setShowForm(false)} onSaved={(f) => { setShowForm(false); setRows((r) => [f, ...(r || [])]); setNotice('Follow-up added.'); }} /> : null}
         {rows === null ? <p className="cx-muted">Loading…</p> : rows.length ? (

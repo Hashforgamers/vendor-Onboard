@@ -1,270 +1,304 @@
 'use client';
 
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Download, ExternalLink, FileQuestion, FileText, Mail, MoreHorizontal, RefreshCcw, ShieldCheck, UserRound, X } from 'lucide-react';
 import type { SectionProps } from '../shell';
-import { Notice, PageHeader, Pager, Pagination, SearchField, Segmented, StatCard, errorText, relativeTime, useDebounced, useMember } from '../ui';
+import { Notice, PageHeader, Pager, Pagination, Pill, SearchField, Segmented, errorText, formatDate, relativeTime, useDebounced, useMember } from '../ui';
 import VendorDetailModal from './cafe-drawer';
-
-import { useCallback, useEffect, useRef, useState } from 'react';
-import Image from 'next/image';
-import { Check, HelpCircle, Info, RefreshCcw, Store, X } from 'lucide-react';
-import { VendorRow, VendorDetail, apiRequest, classNames, statusTone, cityForVendor, getDocumentUrl, documentCategory, isPdfDocument } from '../lib';
+import { VendorDetail, VendorDocument, VendorRow, apiRequest, classNames, statusTone } from '../lib';
 
 type QueueRow = {
   vendor_id: number; cafe_name: string; owner_name: string; status: string; created_at?: string;
   documents_total: number; documents_verified: number; documents_to_review: number; documents_rejected: number;
   oldest_upload?: string | null; last_upload?: string | null;
-  followup_id?: number | null; followup_due_at?: string | null; followup_reminders?: number | null; followup_last_reminder_at?: string | null;
+  followup_id?: number | null; followup_due_at?: string | null; followup_reminders?: number | null;
 };
 type QueueFilter = 'needs_review' | 'awaiting_reupload' | 'all';
+type ReviewDocument = VendorDocument & { preview_kind?: 'pdf' | 'image' | 'file' | 'none' };
 
-function asVendor(row: QueueRow): VendorRow {
-  return {
-    vendor_id: row.vendor_id, cafe_name: row.cafe_name, owner_name: row.owner_name, status: row.status,
-    documents: { total: row.documents_total, verified: row.documents_verified, pending: row.documents_total - row.documents_verified, is_fully_verified: row.documents_total > 0 && row.documents_total === row.documents_verified },
-  };
+export const REQUIRED_DOCUMENTS = [
+  { type: 'business_registration', label: 'Business registration', short: 'Business' },
+  { type: 'owner_identification_proof', label: 'Owner ID proof', short: 'Owner ID' },
+  { type: 'tax_identification_number', label: 'Tax ID (GST / PAN)', short: 'Tax ID' },
+  { type: 'bank_acc_details', label: 'Bank account details', short: 'Bank' },
+] as const;
+
+const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+/** Newest upload of each required type, in a fixed order, plus any other types. */
+export function latestDocuments(docs: ReviewDocument[] = []) {
+  const byType = new Map<string, ReviewDocument>();
+  for (const doc of docs) {
+    const key = (doc.document_type || '').toLowerCase();
+    const current = byType.get(key);
+    if (!current || new Date(doc.uploaded_at || 0).getTime() > new Date(current.uploaded_at || 0).getTime()) byType.set(key, doc);
+  }
+  const required = REQUIRED_DOCUMENTS.map((meta) => ({ ...meta, doc: byType.get(meta.type) || null }));
+  const extra = [...byType.entries()].filter(([key]) => !REQUIRED_DOCUMENTS.some((m) => m.type === key))
+    .map(([key, doc]) => ({ type: key, label: key.replaceAll('_', ' '), short: key.replaceAll('_', ' '), doc }));
+  return [...required, ...extra];
+}
+
+export function documentFileUrl(vendorId: number, documentId: number, download = false) {
+  return `/api/backend/admin/vendors/${vendorId}/documents/${documentId}/file${download ? '?download=1' : ''}`;
+}
+
+export function previewKindFor(doc?: ReviewDocument | null): 'pdf' | 'image' | 'file' | 'none' {
+  if (!doc) return 'none';
+  if (doc.preview_kind) return doc.preview_kind;
+  const url = (doc.document_url || doc.documentUrl || '').split('?')[0].toLowerCase();
+  if (url.endsWith('.pdf')) return 'pdf';
+  if (/\.(jpe?g|png|webp|gif)$/.test(url)) return 'image';
+  return url ? 'file' : 'none';
+}
+
+const docTone = (status?: string) => {
+  const s = (status || '').toLowerCase();
+  return s === 'verified' ? 'good' : s === 'rejected' ? 'bad' : s ? 'warn' : 'neutral';
+};
+const docLabel = (status?: string) => {
+  const s = (status || '').toLowerCase();
+  return s === 'verified' ? 'Approved' : s === 'rejected' ? 'Re-upload asked' : s ? 'To review' : 'Missing';
+};
+
+export function DocumentPreview({ vendorId, doc }: { vendorId: number; doc: ReviewDocument | null }) {
+  const [failed, setFailed] = useState(false);
+  const kind = previewKindFor(doc);
+  if (!doc) return <div className="vx-preview-empty"><FileQuestion size={28} /><strong>Not uploaded yet</strong><span>Ask the cafe to upload it from their dashboard.</span></div>;
+  const src = documentFileUrl(vendorId, doc.id);
+  if (failed) return <div className="vx-preview-empty"><FileQuestion size={28} /><strong>This file could not be opened</strong><span>Download it, or ask the cafe to upload it again.</span></div>;
+  if (kind === 'image') {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img key={src} className="vx-preview-image" src={src} alt={doc.document_type} onError={() => setFailed(true)} />;
+  }
+  if (kind === 'pdf') return <iframe key={src} className="vx-preview-frame" src={`${src}#navpanes=0&view=FitH`} title={doc.document_type} />;
+  return <div className="vx-preview-empty"><FileText size={28} /><strong>No preview for this file type</strong><span>Word files can&apos;t be shown in the browser. Download to check it.</span><a className="cx-button small" href={documentFileUrl(vendorId, doc.id, true)}><Download size={14} /> Download</a></div>;
 }
 
 export default function VerificationSection({ openVendorId, tab, navigate }: SectionProps) {
   const { can } = useMember();
+  const canReview = can('cafes.write');
   const [filter, setFilter] = useState<QueueFilter>(tab === 'awaiting_reupload' || tab === 'all' ? tab : 'needs_review');
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounced(search.trim(), 300);
   const [page, setPage] = useState(1);
   const [queue, setQueue] = useState<QueueRow[] | null>(null);
   const [pagination, setPagination] = useState<Pagination | null>(null);
-  const [counts, setCounts] = useState<{ cafes_to_review: number; documents_to_review: number; cafes_awaiting_reupload: number } | null>(null);
+  const [counts, setCounts] = useState<{ cafes_to_review: number; cafes_awaiting_reupload: number } | null>(null);
   const [queueLoading, setQueueLoading] = useState(false);
-  const detailRequest = useRef(0);
-  const [saving, setSaving] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(openVendorId || null);
   const [detail, setDetail] = useState<VendorDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [activeType, setActiveType] = useState<string>(REQUIRED_DOCUMENTS[0].type);
+  const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const [activeDocumentCategory, setActiveDocumentCategory] = useState('business');
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState('');
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [infoMessage, setInfoMessage] = useState('');
   const [showProfile, setShowProfile] = useState(false);
-  const [requestInfoMessage, setRequestInfoMessage] = useState('');
   const queueRequest = useRef(0);
+  const detailRequest = useRef(0);
+
   useEffect(() => { setPage(1); }, [filter, debouncedSearch]);
+
   const loadQueue = useCallback(async () => {
     const id = ++queueRequest.current;
     setQueueLoading(true);
-    const params = new URLSearchParams({ filter, page: String(page), per_page: '20' });
+    const params = new URLSearchParams({ filter, page: String(page), per_page: '25' });
     if (debouncedSearch) params.set('search', debouncedSearch);
     try {
       const data = await apiRequest<{ cafes: QueueRow[]; pagination: Pagination }>(`admin/verification/queue?${params}`);
       if (id === queueRequest.current) { setQueue(data.cafes); setPagination(data.pagination); }
     } catch (e) { if (id === queueRequest.current) { setQueue([]); setError(errorText(e, 'Could not load the queue.')); } }
     finally { if (id === queueRequest.current) setQueueLoading(false); }
-    apiRequest<{ documents: { cafes_to_review: number; documents_to_review: number; cafes_awaiting_reupload: number } }>('admin/console/summary').then((s) => setCounts(s.documents)).catch(() => undefined);
+    apiRequest<{ documents: { cafes_to_review: number; cafes_awaiting_reupload: number } }>('admin/console/summary').then((s) => setCounts(s.documents)).catch(() => undefined);
   }, [filter, page, debouncedSearch]);
   useEffect(() => { void loadQueue(); }, [loadQueue]);
 
-  const filtered = (queue || []).map(asVendor);
-  const queueById = new Map((queue || []).map((row) => [row.vendor_id, row]));
-  const activeVendor = filtered.find((vendor) => vendor.vendor_id === selectedId)
-    || (selectedId && selectedId === openVendorId ? { vendor_id: selectedId, cafe_name: detail?.cafe_name || `Cafe #${selectedId}`, owner_name: detail?.owner_name || '', status: detail?.status || 'pending_verification' } as VendorRow : undefined)
-    || filtered[0];
+  const activeId = selectedId ?? queue?.[0]?.vendor_id ?? null;
 
-  const loadDetail = useCallback(async (vendorId: number) => {
+  const loadDetail = useCallback(async (vendorId: number, keepType = false) => {
     const requestId = ++detailRequest.current;
-    setDetail(null);
+    if (!keepType) setDetail(null);
     setLoadingDetail(true);
-    setError('');
     try {
       const data = await apiRequest<{ vendor: VendorDetail }>(`admin/vendors/${vendorId}`);
-      if (requestId === detailRequest.current) setDetail(data.vendor);
-    } catch (e) {
       if (requestId !== detailRequest.current) return;
-      setDetail(null);
-      setError(e instanceof Error ? e.message : 'Unable to load the owner-uploaded documents.');
+      setDetail(data.vendor);
+      if (!keepType) {
+        const docs = latestDocuments(data.vendor.documents as ReviewDocument[]);
+        const first = docs.find((d) => d.doc && (d.doc.status || '').toLowerCase() !== 'verified') || docs.find((d) => d.doc) || docs[0];
+        setActiveType(first.type);
+      }
+    } catch (e) {
+      if (requestId === detailRequest.current) setError(errorText(e, 'Could not load the cafe.'));
     } finally {
       if (requestId === detailRequest.current) setLoadingDetail(false);
     }
   }, []);
+  useEffect(() => { if (activeId) void loadDetail(activeId); }, [activeId, loadDetail]);
 
-  useEffect(() => {
-    if (activeVendor?.vendor_id && activeVendor.vendor_id !== selectedId) {
-      setSelectedId(activeVendor.vendor_id);
-    }
-  }, [activeVendor, selectedId]);
+  const docs = useMemo(() => latestDocuments((detail?.documents || []) as ReviewDocument[]), [detail]);
+  const active = docs.find((d) => d.type === activeType) || docs[0];
+  const activeDoc = active?.doc || null;
+  const verifiedCount = docs.filter((d) => REQUIRED_DOCUMENTS.some((m) => m.type === d.type) && (d.doc?.status || '').toLowerCase() === 'verified').length;
+  const allRequiredUploaded = REQUIRED_DOCUMENTS.every((m) => docs.find((d) => d.type === m.type)?.doc);
+  const queueRow = queue?.find((row) => row.vendor_id === activeId);
+  const isLive = (detail?.status || '').toLowerCase() === 'active';
+  const busy = saving || loadingDetail || !detail || detail.vendor_id !== activeId;
 
-  useEffect(() => {
-    if (selectedId) void loadDetail(selectedId);
-  }, [selectedId, loadDetail]);
-
-  const updateVendor = async (nextStatus: string) => {
-    if (!activeVendor || saving || loadingDetail || detail?.vendor_id !== activeVendor.vendor_id) return;
-    setNotice('');
-    setError('');
-    setSaving(true);
-    try {
-      const docs = detail?.documents?.map((doc) => doc.id).filter(Boolean) || [];
-      if (nextStatus === 'active' && !docs.length) {
-        throw new Error('Approval requires at least one uploaded document.');
-      }
-      if (nextStatus === 'active') {
-        await apiRequest(`admin/vendors/${activeVendor.vendor_id}/documents/verify`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ document_ids: docs, status: 'verified' }),
-        });
-      }
-      await apiRequest(`admin/vendors/${activeVendor.vendor_id}/status`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: nextStatus, changed_by: 'super_admin_dashboard' }),
-      });
-      setNotice(nextStatus === 'active' ? 'Registration approved.' : nextStatus === 'rejected' ? 'Application rejected.' : 'Information request recorded.');
-      void loadQueue();
-      await loadDetail(activeVendor.vendor_id);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Backend action failed');
-    } finally { setSaving(false); }
+  const run = async (label: string, action: () => Promise<unknown>, after?: () => void) => {
+    setSaving(true); setError(''); setNotice('');
+    try { await action(); setNotice(label); after?.(); if (activeId) await loadDetail(activeId, true); void loadQueue(); }
+    catch (e) { setError(errorText(e, 'That did not work. Try again.')); }
+    finally { setSaving(false); }
   };
 
-  const requestInformation = async () => {
-    if (!activeVendor || saving || loadingDetail || detail?.vendor_id !== activeVendor.vendor_id) return;
-    setNotice('');
-    setError('');
-    setSaving(true);
-    try {
-      await apiRequest(`admin/vendors/${activeVendor.vendor_id}/notifications/request-info`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sent_by: 'super_admin_dashboard', message: requestInfoMessage || undefined }),
-      });
-      setNotice('Information request emailed to the cafe owner. A follow-up was opened so the team chases it.');
-      void loadQueue();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unable to send the information request.');
-    } finally { setSaving(false); }
+  const select = (vendorId: number) => { setSelectedId(vendorId); setRejecting(false); setReason(''); setMoreOpen(false); setNotice(''); setError(''); };
+  const nextUnreviewed = () => {
+    const order = docs.filter((d) => d.doc);
+    const index = order.findIndex((d) => d.type === activeType);
+    const next = [...order.slice(index + 1), ...order.slice(0, index)].find((d) => !['verified', 'rejected'].includes((d.doc?.status || '').toLowerCase()));
+    if (next) setActiveType(next.type);
   };
 
-  const docs = detail?.vendor_id === activeVendor?.vendor_id ? detail?.documents || [] : [];
-  const reviewDisabled = !can('cafes.write') || !activeVendor || saving || loadingDetail || detail?.vendor_id !== activeVendor?.vendor_id;
-  const selectedDocument = docs.find((document) => documentCategory(document.document_type) === activeDocumentCategory);
-  const documentUrl = getDocumentUrl(selectedDocument);
-  const documentTabs = [
-    { id: 'business', label: 'Business License' },
-    { id: 'identity', label: 'Identity Docs' },
-    { id: 'financial', label: 'Financial Details' },
-  ];
+  const approveDocument = () => activeDoc && activeId && run(`${active.label} approved.`,
+    () => apiRequest(`admin/vendors/${activeId}/documents/verify`, json({ document_ids: [activeDoc.id], status: 'verified', notify: false })), nextUnreviewed);
+  const rejectDocument = () => activeDoc && activeId && run(`Re-upload requested for ${active.label}. The owner was emailed and a follow-up opened.`,
+    () => apiRequest(`admin/vendors/${activeId}/documents/${activeDoc.id}/request-reupload`, json({ reason: reason.trim() })),
+    () => { setRejecting(false); setReason(''); nextUnreviewed(); });
+  const activate = () => {
+    if (!activeId || !detail) return;
+    const pending = docs.map((d) => d.doc).filter((d): d is ReviewDocument => Boolean(d) && (d!.status || '').toLowerCase() !== 'verified');
+    const prompt = pending.length ? `Approve the ${pending.length} remaining document(s) and activate ${detail.cafe_name}?` : `Activate ${detail.cafe_name}?`;
+    if (!window.confirm(`${prompt} It shows in the Hash app once it also has an active plan.`)) return;
+    void run(`${detail.cafe_name} is active.`, async () => {
+      if (pending.length) await apiRequest(`admin/vendors/${activeId}/documents/verify`, json({ document_ids: pending.map((d) => d.id), status: 'verified' }));
+      await apiRequest(`admin/vendors/${activeId}/status`, json({ status: 'active', changed_by: 'super_admin_dashboard' }));
+    });
+  };
+  const rejectApplication = () => {
+    if (!activeId || !detail || !window.confirm(`Reject ${detail.cafe_name}'s application? The cafe stays out of the app.`)) return;
+    void run('Application rejected.', () => apiRequest(`admin/vendors/${activeId}/status`, json({ status: 'rejected', changed_by: 'super_admin_dashboard' })), () => setMoreOpen(false));
+  };
+  const requestInfo = () => activeId && run('Information request emailed. A follow-up was opened.',
+    () => apiRequest(`admin/vendors/${activeId}/notifications/request-info`, json({ sent_by: 'super_admin_dashboard', message: infoMessage.trim() || undefined })),
+    () => { setInfoMessage(''); setMoreOpen(false); });
+
+  const email = detail?.contact?.email || detail?.account_email;
+  const phone = detail?.contact?.phone;
 
   return (
-    <section className="page-stack approval-page">
+    <div className="cx-stack vx">
       <PageHeader
-        eyebrow="Cafes"
         title="Verification"
-        description="Review documents cafes uploaded, approve them, or ask for a re-upload. Every request opens a follow-up."
-        actions={<button className="cx-button ghost" onClick={() => void loadQueue()} disabled={queueLoading}><RefreshCcw size={15} className={queueLoading ? 'spin' : ''} /> Refresh</button>}
+        actions={<>
+          <SearchField value={search} onChange={setSearch} placeholder="Cafe, owner or ID" />
+          <button className="cx-button ghost" onClick={() => void loadQueue()} disabled={queueLoading} aria-label="Refresh"><RefreshCcw size={15} className={queueLoading ? 'spin' : ''} /></button>
+        </>}
       />
-      <div className="cx-stat-grid three">
-        <StatCard label="Cafes waiting for review" tone={counts?.cafes_to_review ? 'warn' : 'neutral'} loading={!counts} value={counts?.cafes_to_review} onClick={() => setFilter('needs_review')} />
-        <StatCard label="Documents to review" loading={!counts} value={counts?.documents_to_review} />
-        <StatCard label="Awaiting re-upload" tone={counts?.cafes_awaiting_reupload ? 'bad' : 'neutral'} loading={!counts} value={counts?.cafes_awaiting_reupload} onClick={() => setFilter('awaiting_reupload')} />
-      </div>
-      <div className="cx-toolbar">
-        <Segmented label="Queue" value={filter} onChange={setFilter} options={[
-          { id: 'needs_review', label: 'Needs review' }, { id: 'awaiting_reupload', label: 'Awaiting re-upload' }, { id: 'all', label: 'Not fully verified' },
-        ]} />
-        <div className="cx-toolbar-right"><SearchField value={search} onChange={setSearch} placeholder="Cafe, owner or ID" /></div>
-      </div>
-      {!can('cafes.write') ? <Notice>Your role can view documents. Approving and requesting documents needs an Operations, Admin or Owner account.</Notice> : null}
+      <Notice tone="bad" onClose={() => setError('')}>{error}</Notice>
+      <Notice tone="good" onClose={() => setNotice('')}>{notice}</Notice>
 
-      {(notice || error) ? (
-        <div className={classNames('action-notice', error && !notice ? 'bad' : 'good')}>
-          {notice || error}
-        </div>
-      ) : null}
-
-      <div className="approval-layout">
-        <div className="queue-column">
-          <div className="queue-head">
-            <h2>Queue</h2>
-            <span>{pagination?.total ?? filtered.length}</span>
-          </div>
-          <div className="queue-list" tabIndex={0} aria-label="Pending cafe applications">
-            {filtered.map((vendor, index) => (
-              <button
-                key={vendor.vendor_id}
-                className={classNames('queue-card', activeVendor?.vendor_id === vendor.vendor_id && 'active')}
-                disabled={saving} onClick={() => { setDetail(null); setRequestInfoMessage(''); setSelectedId(vendor.vendor_id); }}
-              >
-                <div className="queue-title">
-                  <div><strong>{vendor.cafe_name}</strong><span>{cityForVendor(vendor)}</span></div>
-                  <em>#{vendor.vendor_id}</em>
-                </div>
-                <div className="doc-lines">
-                  <span>License Status <b className={classNames('doc-status', statusTone(vendor.status))}>{vendor.status === 'pending_verification' ? 'Pending' : 'Submitted'}</b></span>
-                  <span>Documents <b>{vendor.documents?.verified || 0} / {vendor.documents?.total || 0} verified</b></span>
-                </div>
-                {queueById.get(vendor.vendor_id)?.followup_due_at ? <span className="queue-followup">Follow-up {relativeTime(queueById.get(vendor.vendor_id)?.followup_due_at)}{queueById.get(vendor.vendor_id)?.followup_reminders ? ` · ${queueById.get(vendor.vendor_id)?.followup_reminders} reminders` : ''}</span> : null}
-                <span className="review-button">Waiting since {relativeTime(queueById.get(vendor.vendor_id)?.oldest_upload || queueById.get(vendor.vendor_id)?.last_upload)}</span>
+      <div className="vx-layout">
+        <aside className="vx-queue">
+          <Segmented label="Queue" value={filter} onChange={setFilter} options={[
+            { id: 'needs_review', label: 'To review', count: counts?.cafes_to_review },
+            { id: 'awaiting_reupload', label: 'Re-upload', count: counts?.cafes_awaiting_reupload },
+            { id: 'all', label: 'All open' },
+          ]} />
+          <div className="vx-queue-list" aria-label="Cafes waiting for review">
+            {queue === null ? Array.from({ length: 6 }).map((_, i) => <div key={i} className="vx-queue-item"><span className="cx-skeleton" /></div>) : queue.map((row) => (
+              <button key={row.vendor_id} type="button" className={classNames('vx-queue-item', row.vendor_id === activeId && 'active')} onClick={() => select(row.vendor_id)}>
+                <span className="vx-queue-main"><strong>{row.cafe_name}</strong><small>#{row.vendor_id} · {row.owner_name || 'Owner not set'}</small></span>
+                <span className="vx-queue-meta">
+                  <em className={classNames('vx-count', row.documents_rejected ? 'bad' : row.documents_to_review ? 'warn' : '')}>{row.documents_verified}/{REQUIRED_DOCUMENTS.length}</em>
+                  <small>{relativeTime(row.oldest_upload || row.last_upload)}</small>
+                </span>
               </button>
             ))}
-            {queue === null ? <div className="empty-queue">Loading…</div> : !filtered.length ? <div className="empty-queue">{filter === 'awaiting_reupload' ? 'No cafes are waiting to re-upload.' : 'Nothing waiting for review.'}</div> : null}
+            {queue && !queue.length ? <div className="vx-queue-empty">{filter === 'awaiting_reupload' ? 'No cafes owe a re-upload.' : 'Nothing waiting for review.'}</div> : null}
           </div>
           <Pager pagination={pagination} onPage={setPage} loading={queueLoading} />
-        </div>
+        </aside>
 
-        <div className="review-panel">
-          <div className="review-header">
-            <div className="store-badge"><Store size={30} /></div>
-            <div>
-              <h2>{detail?.cafe_name || activeVendor?.cafe_name || 'Cafe Application'}</h2>
-              <p>{detail?.address?.addressLine1 || activeVendor?.address?.addressLine1 || 'Address not provided'}, {detail?.address?.country || activeVendor?.address?.country || (activeVendor ? cityForVendor(activeVendor) : 'Not provided')}</p>
-            </div>
-            <div className="review-header-actions">
-              <button disabled={reviewDisabled} onClick={() => setShowProfile(true)}>View Profile</button>
-              <button disabled={!detail?.contact?.email && !detail?.account_email} onClick={() => {
-                const email = detail?.contact?.email || detail?.account_email;
-                if (email) window.location.href = `mailto:${email}`;
-              }}>Contact Owner</button>
-            </div>
-          </div>
-
-          <div className="tabs-row">
-            {documentTabs.map((tab) => (
-              <button key={tab.id} className={activeDocumentCategory === tab.id ? 'active' : ''} onClick={() => setActiveDocumentCategory(tab.id)}>{tab.label}</button>
-            ))}
-          </div>
-
-          <div className="document-layout">
-            <div className="document-details">
-              <h3>Document Details</h3>
-              <dl>
-                <dt>Document Type</dt><dd>{selectedDocument?.document_type?.replaceAll('_', ' ') || 'Not uploaded'}</dd>
-                <dt>Review Status</dt><dd>{selectedDocument?.status || 'Awaiting upload'}</dd>
-                <dt>Uploaded</dt><dd>{selectedDocument?.uploaded_at ? new Date(selectedDocument.uploaded_at).toLocaleString() : 'Not available'}</dd>
-                <dt>Owner</dt><dd>{detail?.owner_name || activeVendor?.owner_name || 'Not available'}</dd>
-              </dl>
-              <div className="audit-note">
-                <Info size={20} />
-                <div><strong>Review Note</strong><p>Previewing the file uploaded by the cafe owner. Verify the document contents before making a decision.</p></div>
+        <section className="vx-review">
+          {!activeId ? <div className="vx-preview-empty tall"><ShieldCheck size={30} /><strong>All caught up</strong></div> : <>
+            <header className="vx-head">
+              <div className="vx-head-main">
+                <h2>{detail?.cafe_name || queueRow?.cafe_name || `Cafe #${activeId}`}</h2>
+                <small>#{activeId} · {detail?.owner_name || queueRow?.owner_name || '—'}{phone ? ` · ${phone}` : ''}{email ? ` · ${email}` : ''}</small>
               </div>
-              <label className="request-info-field">Request details<textarea value={requestInfoMessage} onChange={(event) => setRequestInfoMessage(event.target.value)} placeholder="Describe the information the cafe owner must provide" /></label>
-            </div>
-            <div className="document-preview">
-              <h3>Document Preview</h3>
-              {loadingDetail ? <div className="document-skeleton">Loading owner upload...</div> : documentUrl ? (
-                <div className="uploaded-document-frame">
-                  {isPdfDocument(documentUrl) ? <iframe title={selectedDocument?.document_type || 'Owner uploaded document'} src={documentUrl} /> : <Image src={documentUrl} alt={selectedDocument?.document_type || 'Owner uploaded document'} width={960} height={640} unoptimized />}
+              <Pill tone={statusTone(detail?.status || queueRow?.status || 'pending')}>{(detail?.status || queueRow?.status || 'pending').replaceAll('_', ' ')}</Pill>
+              <div className="vx-head-actions">
+                <button className="cx-button small ghost" onClick={() => setShowProfile(true)} disabled={!detail}><UserRound size={14} /> Profile</button>
+                {email ? <a className="cx-button small ghost" href={`mailto:${email}`}><Mail size={14} /> Email</a> : null}
+                <div className="vx-more">
+                  <button className="cx-button small ghost" onClick={() => setMoreOpen((v) => !v)} aria-expanded={moreOpen} aria-label="More actions"><MoreHorizontal size={15} /></button>
+                  {moreOpen ? <div className="vx-more-menu">
+                    <label className="cx-field">Ask the owner for information<textarea rows={3} value={infoMessage} onChange={(e) => setInfoMessage(e.target.value)} placeholder="What should they send?" /></label>
+                    <button className="cx-button small" disabled={busy || !canReview || infoMessage.trim().length < 5} onClick={() => void requestInfo()}><Mail size={14} /> Send request</button>
+                    <hr />
+                    <button className="cx-button small danger-ghost" disabled={busy || !canReview} onClick={rejectApplication}><X size={14} /> Reject application</button>
+                  </div> : null}
                 </div>
-              ) : <div className="document-skeleton">No uploaded file is available for this category.</div>}
-              {documentUrl ? <p><a href={documentUrl} target="_blank" rel="noreferrer">Open uploaded document</a> · Document #{selectedDocument?.id}</p> : null}
-            </div>
-          </div>
+              </div>
+            </header>
 
-          <div className="decision-bar">
-            <button disabled={reviewDisabled || !selectedDocument || requestInfoMessage.trim().length < 5} onClick={async()=>{if(!activeVendor||!selectedDocument)return;setSaving(true);setError('');try{const result=await apiRequest<{message:string}>(`admin/vendors/${activeVendor.vendor_id}/documents/${selectedDocument.id}/request-reupload`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason:requestInfoMessage})});setNotice(result.message);await loadDetail(activeVendor.vendor_id);void loadQueue();}catch(e){setError(e instanceof Error?e.message:'Request failed');}finally{setSaving(false);}}}>Request document re-upload</button>
-            <button className="reject" disabled={reviewDisabled} onClick={() => { if (window.confirm('Reject this cafe application? The cafe will remain inactive.')) void updateVendor('rejected'); }}><X size={18} /> Reject</button>
-            <button className="info" disabled={reviewDisabled || !requestInfoMessage.trim()} onClick={() => void requestInformation()}><HelpCircle size={18} /> Request Info</button>
-            <button className="approve" disabled={reviewDisabled || !docs.length} onClick={() => { if (window.confirm('Approve this cafe registration? This verifies all uploaded documents and activates the cafe.')) void updateVendor('active'); }}><Check size={19} /> Approve Registration</button>
-          </div>
-        </div>
+            <nav className="vx-docs" aria-label="Documents">
+              {docs.map((d) => (
+                <button key={d.type} type="button" className={classNames('vx-doc', d.type === activeType && 'active')} onClick={() => { setActiveType(d.type); setRejecting(false); }}>
+                  <i className={`dot tone-${docTone(d.doc?.status)}`} />
+                  <span><strong>{d.short}</strong><small>{docLabel(d.doc?.status)}</small></span>
+                </button>
+              ))}
+            </nav>
+
+            <div className="vx-body">
+              <div className="vx-preview">
+                {loadingDetail && !detail ? <div className="cx-skeleton vx-preview-skeleton" /> : <DocumentPreview key={activeDoc?.id || active?.type} vendorId={activeId} doc={activeDoc} />}
+              </div>
+              <aside className="vx-side">
+                <dl className="vx-facts">
+                  <div><dt>Document</dt><dd>{active?.label}</dd></div>
+                  <div><dt>Status</dt><dd><Pill tone={docTone(activeDoc?.status)}>{docLabel(activeDoc?.status)}</Pill></dd></div>
+                  <div><dt>Uploaded</dt><dd>{activeDoc?.uploaded_at ? formatDate(activeDoc.uploaded_at, true) : '—'}</dd></div>
+                </dl>
+                {activeDoc ? <div className="vx-file-links">
+                  <a href={documentFileUrl(activeId, activeDoc.id)} target="_blank" rel="noreferrer"><ExternalLink size={13} /> Open</a>
+                  <a href={documentFileUrl(activeId, activeDoc.id, true)}><Download size={13} /> Download</a>
+                </div> : null}
+
+                {canReview && activeDoc ? (rejecting ? (
+                  <div className="vx-reject">
+                    <label className="cx-field">What is wrong with it?<textarea autoFocus rows={4} maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. The photo is blurry, upload a clear copy of the GST certificate." /></label>
+                    <small>The owner gets this by email and a follow-up is opened.</small>
+                    <div className="vx-actions">
+                      <button className="cx-button small ghost" onClick={() => { setRejecting(false); setReason(''); }}>Cancel</button>
+                      <button className="cx-button small danger" disabled={busy || reason.trim().length < 5} onClick={() => void rejectDocument()}>Ask for re-upload</button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="vx-actions stacked">
+                    <button className="cx-button approve" disabled={busy || (activeDoc.status || '').toLowerCase() === 'verified'} onClick={() => void approveDocument()}><Check size={15} /> {(activeDoc.status || '').toLowerCase() === 'verified' ? 'Approved' : 'Approve document'}</button>
+                    <button className="cx-button danger-ghost" disabled={busy} onClick={() => setRejecting(true)}><X size={15} /> Reject, ask re-upload</button>
+                  </div>
+                )) : null}
+
+                <div className="vx-decision">
+                  <div className="vx-progress"><b><i style={{ width: `${(verifiedCount / REQUIRED_DOCUMENTS.length) * 100}%` }} /></b><span>{verifiedCount} of {REQUIRED_DOCUMENTS.length} approved</span></div>
+                  {canReview ? <button className="cx-button primary" disabled={busy || isLive || !allRequiredUploaded} onClick={activate} title={!allRequiredUploaded ? 'All four documents must be uploaded first' : undefined}>
+                    <ShieldCheck size={15} /> {isLive ? 'Cafe is active' : verifiedCount === REQUIRED_DOCUMENTS.length ? 'Activate cafe' : 'Approve all & activate'}
+                  </button> : <small className="cx-muted">Your role can view documents only.</small>}
+                </div>
+              </aside>
+            </div>
+          </>}
+        </section>
       </div>
-      {showProfile && activeVendor ? <VendorDetailModal vendor={activeVendor} navigate={navigate} onClose={() => setShowProfile(false)} onChanged={() => { void loadDetail(activeVendor.vendor_id); void loadQueue(); }} /> : null}
-    </section>
+      {showProfile && detail ? <VendorDetailModal vendor={{ vendor_id: detail.vendor_id, cafe_name: detail.cafe_name, owner_name: detail.owner_name, status: detail.status } as VendorRow} navigate={navigate} onClose={() => setShowProfile(false)} onChanged={() => { if (activeId) void loadDetail(activeId, true); void loadQueue(); }} /> : null}
+    </div>
   );
 }

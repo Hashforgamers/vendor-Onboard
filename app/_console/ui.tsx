@@ -76,12 +76,9 @@ export function initials(name = '') {
 
 export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?: string; title: string; description?: string; actions?: React.ReactNode }) {
   return (
-    <header className="cx-page-header">
-      <div>
-        {eyebrow ? <span className="cx-eyebrow">{eyebrow}</span> : null}
-        <h1>{title}</h1>
-        {description ? <p>{description}</p> : null}
-      </div>
+    // Breadcrumbs already name the section; screens keep just a title and their actions.
+    <header className="cx-page-header" data-eyebrow={eyebrow || undefined} title={description || undefined}>
+      <h1>{title}</h1>
       {actions ? <div className="cx-header-actions">{actions}</div> : null}
     </header>
   );

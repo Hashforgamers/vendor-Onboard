@@ -15,7 +15,7 @@ export default function SupportIssues() {
   }, []);
   return (
     <section className="cx-card">
-      <div className="cx-card-head"><div><h2>Cafe support issues</h2><p>Raised by cafes from their dashboard. Newest first.</p></div></div>
+      <div className="cx-card-head"><div><h2>Cafe support issues</h2></div></div>
       <Notice tone="bad">{error}</Notice>
       {issues === null ? <p className="cx-muted">Loading…</p> : issues.length ? (
         <ul className="cx-list">
