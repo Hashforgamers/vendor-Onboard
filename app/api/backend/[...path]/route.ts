@@ -1,48 +1,59 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authorizedAdmin } from "../../../lib/admin-auth";
+import { SESSION_COOKIE, backendBase, clientIp, memberForSession } from "../../../lib/backend";
 
 export const dynamic = "force-dynamic";
 
-const BACKEND_BASE = (
-  process.env.ONBOARD_BACKEND_URL ||
-  process.env.NEXT_PUBLIC_ONBOARD_BACKEND_URL ||
-  "https://hfg-onboard.onrender.com"
-).replace(/\/$/, "");
+const READ_METHODS = ["GET", "HEAD", "OPTIONS"];
+// Roles that may change cafes, the games catalog and partner products.
+const CATALOG_WRITERS = ["owner", "admin", "operations"];
+const SETTINGS_WRITERS = ["owner", "admin"];
 
 async function proxy(request: NextRequest, pathSegments: string[]): Promise<NextResponse> {
-  if (!await authorizedAdmin(request.headers.get("authorization"))) {
-    return NextResponse.json({error:"Hash team sign-in required"},{status:401});
+  const session = request.cookies.get(SESSION_COOKIE)?.value;
+  if (!session) {
+    return NextResponse.json({ code: "signed_out", error: "Sign in to the Hash console to continue." }, { status: 401 });
   }
   if (!pathSegments.length) {
     return NextResponse.json({ error: "Missing backend path" }, { status: 400 });
   }
 
+  const method = request.method.toUpperCase();
+  const origin = request.headers.get("origin");
+  if (!READ_METHODS.includes(method) && origin && origin !== new URL(request.url).origin) {
+    return NextResponse.json({ error: "Cross-origin admin mutation denied" }, { status: 403 });
+  }
+
+  const isAdmin = pathSegments[0] === "admin";
+  const isWhatsApp = isAdmin && pathSegments[1] === "whatsapp";
+  const adminKey = process.env.SUPER_ADMIN_API_KEY;
+
+  // hfg-onboard checks /admin requests itself (session + role). Everything else, and
+  // WhatsApp (served by the booking service), is checked here first.
+  if (!isAdmin || isWhatsApp) {
+    const member = await memberForSession(session);
+    if (!member) return NextResponse.json({ code: "session_expired", error: "Your session has ended. Sign in again." }, { status: 401 });
+    const writers = isWhatsApp ? SETTINGS_WRITERS : CATALOG_WRITERS;
+    if (!READ_METHODS.includes(method) && !writers.includes(member.role) && !(isWhatsApp && pathSegments[2] === "validate")) {
+      return NextResponse.json({ code: "forbidden", error: `Your role (${member.role_label}) can't make this change. Ask an owner or admin.` }, { status: 403 });
+    }
+  }
+
   const query = new URL(request.url).search || "";
-  const isWhatsApp = pathSegments[0] === "admin" && pathSegments[1] === "whatsapp";
-  const backend = isWhatsApp ? (process.env.BOOKING_BACKEND_URL || process.env.NEXT_PUBLIC_BOOKING_URL || "").replace(/\/$/, "") : BACKEND_BASE;
+  const backend = isWhatsApp ? (process.env.BOOKING_BACKEND_URL || process.env.NEXT_PUBLIC_BOOKING_URL || "").replace(/\/$/, "") : backendBase();
   if (!backend) return NextResponse.json({error:"Setup needed: set BOOKING_BACKEND_URL in the super-admin deployment to the HFG booking service HTTPS origin, then redeploy. Contact your deployment administrator."},{status:503});
   const targetUrl = `${backend}/api/${pathSegments.join("/")}${query}`;
 
-  const method = request.method.toUpperCase();
-  const origin = request.headers.get("origin");
-  if (!["GET", "HEAD", "OPTIONS"].includes(method) && origin && origin !== new URL(request.url).origin) {
-    return NextResponse.json({error:"Cross-origin admin mutation denied"},{status:403});
-  }
   const headers = new Headers();
   headers.set("accept", "application/json");
-
-  const adminKey = process.env.SUPER_ADMIN_API_KEY;
-  const isWhatsAppAdmin = pathSegments[0] === "admin" && pathSegments[1] === "whatsapp";
-  if (isWhatsAppAdmin && !adminKey) {
+  if (isWhatsApp && !adminKey) {
     return NextResponse.json({error:"WhatsApp admin access is not configured. Set the same SUPER_ADMIN_API_KEY in the super-admin and booking service deployments."},{status:503});
   }
-  if (pathSegments[0] === "admin" && adminKey) {
+  if (isAdmin) {
+    if (!adminKey) return NextResponse.json({ error: "Set SUPER_ADMIN_API_KEY in this deployment to the same value as hfg-onboard." }, { status: 503 });
     headers.set("x-admin-key", adminKey);
-  }
-
-  const authHeader = request.headers.get("authorization");
-  if (authHeader?.startsWith("Bearer ")) {
-    headers.set("authorization", authHeader);
+    if (!isWhatsApp) headers.set("x-admin-session", session);
+    const ip = clientIp(request);
+    if (ip) headers.set("x-admin-client-ip", ip);
   }
 
   let body: BodyInit | undefined;
@@ -60,34 +71,18 @@ async function proxy(request: NextRequest, pathSegments: string[]): Promise<Next
   }
 
   try {
-    const upstream = await fetch(targetUrl, {
-      method,
-      headers,
-      body,
-      cache: "no-store",
-    });
-
+    const upstream = await fetch(targetUrl, { method, headers, body, cache: "no-store" });
     const responseText = await upstream.text();
-    if (isWhatsAppAdmin && upstream.status === 401) {
+    if (isWhatsApp && upstream.status === 401) {
       return NextResponse.json({error:"The super-admin and booking service SUPER_ADMIN_API_KEY values do not match. Set the same value in both deployments."},{status:503});
     }
     const responseHeaders = new Headers();
-    responseHeaders.set(
-      "content-type",
-      upstream.headers.get("content-type") || "application/json"
-    );
-    responseHeaders.set("x-proxy-backend-base", BACKEND_BASE);
-
-    return new NextResponse(responseText, {
-      status: upstream.status,
-      headers: responseHeaders,
-    });
+    responseHeaders.set("content-type", upstream.headers.get("content-type") || "application/json");
+    responseHeaders.set("cache-control", "no-store");
+    return new NextResponse(responseText, { status: upstream.status, headers: responseHeaders });
   } catch (error) {
     return NextResponse.json(
-      {
-        error: "Upstream proxy failed",
-        details: error instanceof Error ? error.message : "Unknown error",
-      },
+      { error: "Upstream proxy failed", details: error instanceof Error ? error.message : "Unknown error" },
       { status: 502 }
     );
   }
@@ -95,8 +90,7 @@ async function proxy(request: NextRequest, pathSegments: string[]): Promise<Next
 
 async function handle(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const params = await context.params;
-  const pathSegments = params.path || [];
-  return proxy(request, pathSegments);
+  return proxy(request, params.path || []);
 }
 
 export { handle as GET, handle as POST, handle as PUT, handle as PATCH, handle as DELETE, handle as OPTIONS };

@@ -1,7 +1,8 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');const ts=require('typescript');const vm=require('node:vm');
 const source=fs.readFileSync(path.join(__dirname,'../app/payouts.tsx'),'utf8');
-const page=fs.readFileSync(path.join(__dirname,'../app/page.tsx'),'utf8');
+const consoleDir=path.join(__dirname,'../app/_console');
+const page=[path.join(consoleDir,'shell.tsx'),path.join(consoleDir,'lib.ts'),...fs.readdirSync(path.join(consoleDir,'sections')).map(f=>path.join(consoleDir,'sections',f))].map(f=>fs.readFileSync(f,'utf8')).join('\n');
 const tree=ts.createSourceFile('payouts.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
 function fn(name){let r;ts.forEachChild(tree,function visit(n){if(ts.isFunctionDeclaration(n)&&n.name?.getText(tree)===name)r=n;ts.forEachChild(n,visit);});return r.getText(tree).replace(/^export /,'');}
 function load(names){const ctx={module:{exports:{}},Intl,Date};vm.runInNewContext(ts.transpileModule(names.map(fn).join('\n')+';module.exports={'+names.join(',')+'};',{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS}}).outputText,ctx);return ctx.module.exports;}
@@ -25,7 +26,8 @@ test('payouts page records UTR through the backend and never keeps secrets in st
   assert.match(source,/admin\/payouts\/mark-paid/);
   assert.match(source,/expected_amount: selectedAmount/);
   assert.match(source,/key_secret: '', account_number: '', webhook_secret: ''/);
-  assert.match(page,/active === 'payments'\) return <PayoutsPage/);
+  assert.match(page,/payments: dynamic\(\(\) => import\('\.\/sections\/payouts'\)/);
+  assert.match(page,/<PayoutsPage api=\{apiRequest\}/);
 });
 
 test('IST day helper returns a calendar date',()=>{
