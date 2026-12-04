@@ -4,14 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import {
-  Bell, BookOpenCheck, ChevronDown, ClipboardCheck, CreditCard, Gamepad2, Grid2X2, Handshake, KeyRound, LogOut, Mail, Megaphone,
+  BarChart3, Bell, BookOpenCheck, ChevronDown, ClipboardCheck, CreditCard, Gamepad2, Grid2X2, Handshake, KeyRound, LogOut, Mail, Megaphone,
   Monitor, Package, Search, Settings, SlidersHorizontal, Store, UserRound, WalletCards,
 } from 'lucide-react';
 import { HASH_LOGO_URL, apiRequest, classNames } from './lib';
 import { Member, MemberContext, SkeletonRows, initials, useDebounced } from './ui';
 
 export type SectionId =
-  | 'overview' | 'cafes' | 'leads' | 'approval' | 'followups'
+  | 'overview' | 'analytics' | 'cafes' | 'leads' | 'approval' | 'followups'
   | 'payments' | 'subscriptions' | 'plans'
   | 'games' | 'partners' | 'products'
   | 'whatsapp' | 'newsletter' | 'notification-context'
@@ -20,7 +20,10 @@ export type SectionId =
 type NavItem = { id: SectionId; label: string; icon: React.ComponentType<{ size?: number }>; keywords?: string };
 
 export const navGroups: Array<{ label: string; items: NavItem[] }> = [
-  { label: '', items: [{ id: 'overview', label: 'Dashboard', icon: Grid2X2, keywords: 'home overview command center' }] },
+  { label: '', items: [
+    { id: 'overview', label: 'Dashboard', icon: Grid2X2, keywords: 'home overview command center' },
+    { id: 'analytics', label: 'Analytics', icon: BarChart3, keywords: 'reports retool growth revenue mau retention cohorts transactions' },
+  ] },
   {
     label: 'Cafes',
     items: [
@@ -72,6 +75,7 @@ const loading = () => <div className="cx-section-loading"><SkeletonRows rows={5}
 // Each section is its own chunk and loads its own data only when opened.
 const sections: Record<SectionId, React.ComponentType<SectionProps>> = {
   overview: dynamic(() => import('./sections/overview'), { loading }),
+  analytics: dynamic(() => import('./sections/analytics'), { loading }),
   cafes: dynamic(() => import('./sections/cafes'), { loading }),
   leads: dynamic(() => import('./sections/leads'), { loading }),
   approval: dynamic(() => import('./sections/verification'), { loading }),
