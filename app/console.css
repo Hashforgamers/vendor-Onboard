@@ -348,6 +348,9 @@ button.cx-tr:hover { background: rgba(139, 125, 255, 0.05); }
 .cx-list li small { color: var(--cx-muted); font-size: 12px; }
 .cx-list li p { margin: 4px 0 0; color: var(--cx-text-soft); font-size: 13px; }
 
+/* Wraps controls a role may not change; disabled={!editable} turns them all off. */
+.cx-fieldset-plain { border: 0; padding: 0; margin: 0; min-width: 0; display: contents; }
+
 .cx-kv { display: grid; gap: 0; margin: 0; }
 .cx-kv > div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-top: 1px solid var(--cx-border); }
 .cx-kv > div:first-child { border-top: 0; }

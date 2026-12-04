@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DragEvent, ReactNode } from 'react';
+import { useMember } from './_console/ui';
 
 type Api = (path: string, init?: RequestInit) => Promise<any>;
 type Block = Record<string, any> & { type: string; _id?: string };
@@ -95,6 +96,7 @@ export default function EmailTemplates({ api }: { api: Api }) {
 
 /* ----------------------------------------------------------------- templates */
 function TemplatesTab({ api }: { api: Api }) {
+  const editable = useMember().can('settings.write');
   const [list, setList] = useState<TemplateSummary[]>([]);
   const [ready, setReady] = useState(true);
   const [query, setQuery] = useState('');
@@ -134,7 +136,7 @@ function TemplatesTab({ api }: { api: Api }) {
       <div className="et-main">
         {!ready && <div className="et-banner warn">The email tables are not on Neon yet, so you can preview and test but not save. Run <code>sql/20261204_email_templates.sql</code> from hfg-onboard, then reload.</div>}
         {notice && <div className="et-banner">{notice}</div>}
-        {key && <Editor key={key} api={api} templateKey={key} canSave={ready} onSaved={() => void load()} />}
+        {key && <Editor key={key} api={api} templateKey={key} canSave={ready && editable} onSaved={() => void load()} />}
       </div>
     </div>
   );
@@ -332,7 +334,7 @@ function Editor({ api, templateKey, canSave, onSaved }: { api: Api; templateKey:
           </div>
           <div className="et-test">
             <input type="email" placeholder="you@hashforgamers.com" value={testTo} onChange={e => setTestTo(e.target.value)} aria-label="Send a test to" />
-            <button type="button" onClick={sendTest} disabled={!!busy || !testTo}>{busy === 'test' ? 'Sending…' : 'Send test'}</button>
+            <button type="button" onClick={sendTest} disabled={!!busy || !testTo || !canSave} title={canSave ? '' : 'Needs an Admin or Owner account'}>{busy === 'test' ? 'Sending…' : 'Send test'}</button>
           </div>
           <p className="et-muted small">Tests use sample values and the design in the editor, even if it is not published.</p>
         </div>
@@ -487,6 +489,7 @@ const SENDER_FIELDS: [string, string, string][] = [
 ];
 
 function SenderTab({ api }: { api: Api }) {
+  const editable = useMember().can('settings.write');
   const [s, setS] = useState<Record<string, any> | null>(null);
   const [envSender, setEnvSender] = useState('');
   const [host, setHost] = useState('');
@@ -522,7 +525,7 @@ function SenderTab({ api }: { api: Api }) {
           <Select label="Theme" value={s.theme || 'dark'} options={[['dark', 'Dark (Hash)'], ['light', 'Light']]} onChange={v => setS({ ...s, theme: v })} />
         </Row>
         {notice && <div className={`et-banner ${notice.tone}`}>{notice.text}</div>}
-        <div className="et-actions"><button type="button" className="primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save sender settings'}</button></div>
+        <div className="et-actions">{editable ? <button type="button" className="primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save sender settings'}</button> : <span className="et-muted">Sender settings can be changed by an Admin or Owner.</span>}</div>
       </div>
       <div className="et-preview">
         <div className="et-inbox"><strong>{s.from_name || 'Hash For Gamers'}</strong><span>{s.active ? s.from_email : envSender}</span></div>
@@ -594,6 +597,7 @@ function DeliverabilityTab({ api }: { api: Api }) {
 
 /* ----------------------------------------------------------------- log */
 function LogTab({ api }: { api: Api }) {
+  const editable = useMember().can('settings.write');
   const [log, setLog] = useState<any[]>([]);
   const [stats, setStats] = useState<Record<string, number>>({});
   const [sup, setSup] = useState<any[]>([]);
@@ -618,7 +622,7 @@ function LogTab({ api }: { api: Api }) {
         <h2>Unsubscribed</h2>
         <p className="et-muted">These addresses get account emails only.</p>
         <table className="et-table"><tbody>
-          {sup.map(r => <tr key={r.email + r.category}><td>{r.email}</td><td>{r.category}</td><td><button type="button" onClick={() => { if (window.confirm(`Resubscribe ${r.email}? Only do this if they asked.`)) void api('admin/mail/suppressions', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: r.email }) }).then(load); }}>Resubscribe</button></td></tr>)}
+          {sup.map(r => <tr key={r.email + r.category}><td>{r.email}</td><td>{r.category}</td><td>{editable && <button type="button" onClick={() => { if (window.confirm(`Resubscribe ${r.email}? Only do this if they asked.`)) void api('admin/mail/suppressions', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: r.email }) }).then(load); }}>Resubscribe</button>}</td></tr>)}
           {!sup.length && <tr><td className="et-muted">Nobody has unsubscribed.</td></tr>}
         </tbody></table>
       </div>
