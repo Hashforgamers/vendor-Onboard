@@ -55,7 +55,12 @@ test('non-admin writes are checked against the member role before forwarding',as
   assert.equal(viewer.calls.length,0);
   const ops=proxyWith({env,member:{role:'operations',role_label:'Operations'}});
   assert.equal((await ops.mod.POST(post('good'),ctx('games'))).status,200);
-  assert.equal(ops.calls[0].options.headers.has('x-admin-key'),false);
+  // Catalog endpoints (games, partners, products) check the key and the member's role on hfg-onboard too.
+  assert.equal(ops.calls[0].options.headers.has('x-admin-key'),true);
+  assert.equal(ops.calls[0].options.headers.get('x-admin-session'),'good');
+  const onboard=withCookies(new Request('https://admin.test/api/backend/onboard',{method:'POST',body:'{}',headers:{'content-type':'application/json'}}),{hfg_admin_session:'good'});
+  assert.equal((await ops.mod.POST(onboard,ctx('onboard'))).status,200);
+  assert.equal(ops.calls[1].options.headers.has('x-admin-key'),false);
   const wa=proxyWith({env:{...env,BOOKING_BACKEND_URL:'https://booking.test'},member:{role:'operations',role_label:'Operations'}});
   const put=withCookies(new Request('https://admin.test/api/backend/admin/whatsapp/config',{method:'PUT',body:'{}'}),{hfg_admin_session:'good'});
   assert.equal((await wa.mod.PUT(put,ctx('admin','whatsapp','config'))).status,403);

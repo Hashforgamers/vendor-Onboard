@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Ban, Check, FilePlus2, FileText, Printer, ReceiptIndianRupee, RefreshCcw, Settings, X } from 'lucide-react';
 import { inr, istToday } from './payouts';
+import { useMember } from './_console/ui';
 
 type Api = <T>(path: string, init?: RequestInit) => Promise<T>;
 
@@ -248,6 +249,7 @@ function printInvoice() {
 }
 
 function InvoiceViewer({ api, invoiceId, onClose, onChanged }: { api: Api; invoiceId: number; onClose: () => void; onChanged: () => void }) {
+  const canBill = useMember().can('money.write');
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [reference, setReference] = useState('');
   const [mode, setMode] = useState<'BANK' | 'UPI' | 'CASH'>('UPI');
@@ -289,13 +291,13 @@ function InvoiceViewer({ api, invoiceId, onClose, onChanged }: { api: Api; invoi
           <div className="inline-actions">
             {invoice ? <b className={`status-pill ${statusMeta(invoice).tone}`}>{statusMeta(invoice).label}</b> : null}
             <button disabled={!invoice} onClick={printInvoice}><Printer size={15} /> Print or save PDF</button>
-            {invoice && invoice.status !== 'VOID' ? <button className="danger" disabled={busy} onClick={voidIt}><Ban size={15} /> Void</button> : null}
+            {canBill && invoice && invoice.status !== 'VOID' ? <button className="danger" disabled={busy} onClick={voidIt}><Ban size={15} /> Void</button> : null}
             <button className="icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button>
           </div>
         </div>
         {error ? <div className="action-notice bad">{error}</div> : null}
         {notice ? <div className="action-notice good">{notice}</div> : null}
-        {invoice?.status === 'ISSUED' ? (
+        {canBill && invoice?.status === 'ISSUED' ? (
           <div className="invoice-pay-bar">
             <span>Received <strong>{inr(invoice.totals.balance)}</strong> from the cafe?</span>
             <select value={mode} onChange={(e) => setMode(e.target.value as 'BANK' | 'UPI' | 'CASH')} aria-label="Payment mode">
@@ -388,6 +390,7 @@ export function NewInvoicePanel({ api, initialVendor, onClose, onCreated }: { ap
 }
 
 function ProfilePanel({ api, onClose }: { api: Api; onClose: () => void }) {
+  const editable = useMember().can('money.write');
   const [form, setForm] = useState<InvoiceProfile | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -426,6 +429,8 @@ function ProfilePanel({ api, onClose }: { api: Api; onClose: () => void }) {
         {notice ? <div className="action-notice good">{notice}</div> : null}
         {!form ? <div className="empty-state">Loading…</div> : (
           <div className="payout-drawer-body">
+            {!editable ? <div className="action-notice">Your role can view the invoice profile. Changes need a Finance, Admin or Owner account.</div> : null}
+            <fieldset className="cx-fieldset-plain" disabled={!editable}>
             <section className="e2e-card">
               <h3>Business</h3>
               <div className="form-grid-compact two">
@@ -449,9 +454,10 @@ function ProfilePanel({ api, onClose }: { api: Api; onClose: () => void }) {
               <label>How cafes should pay you (bank account, UPI ID)<textarea rows={3} value={form.payment_details} onChange={(e) => setForm({ ...form, payment_details: e.target.value })} placeholder={'Account name, number and IFSC\nor UPI ID'} /></label>
               <label>Footer note<input value={form.footer_note} onChange={(e) => setForm({ ...form, footer_note: e.target.value })} maxLength={600} /></label>
             </section>
+            </fieldset>
             <div className="modal-actions">
               <button className="action-button secondary" onClick={onClose}>Close</button>
-              <button className="action-button primary" disabled={busy} onClick={() => void save()}>Save profile</button>
+              {editable ? <button className="action-button primary" disabled={busy} onClick={() => void save()}>Save profile</button> : null}
             </div>
           </div>
         )}
@@ -468,6 +474,7 @@ export default function InvoicesView({ api, query = '', composeFor, onComposeDon
   const [error, setError] = useState('');
   const [openId, setOpenId] = useState<number | null>(null);
   const [composing, setComposing] = useState(false);
+  const canBill = useMember().can('money.write');
   const [profileOpen, setProfileOpen] = useState(false);
 
   const load = useCallback(async () => {
@@ -519,7 +526,7 @@ export default function InvoicesView({ api, query = '', composeFor, onComposeDon
         <span className="payout-toolbar-right">
           <button onClick={() => void load()} disabled={loading}><RefreshCcw size={15} className={loading ? 'spin' : ''} /> Refresh</button>
           <button onClick={() => setProfileOpen(true)}><Settings size={15} /> Invoice profile</button>
-          <button className="action-button primary" onClick={() => setComposing(true)}><FilePlus2 size={15} /> New invoice</button>
+          {canBill ? <button className="action-button primary" onClick={() => setComposing(true)}><FilePlus2 size={15} /> New invoice</button> : null}
         </span>
       </div>
 
@@ -549,7 +556,7 @@ export default function InvoicesView({ api, query = '', composeFor, onComposeDon
       </div>
 
       {openId !== null ? <InvoiceViewer api={api} invoiceId={openId} onClose={() => setOpenId(null)} onChanged={() => void load()} /> : null}
-      {composing ? <NewInvoicePanel api={api} initialVendor={composeFor} onClose={closeCompose} onCreated={(id) => { closeCompose(); void load(); setOpenId(id); }} /> : null}
+      {composing && canBill ? <NewInvoicePanel api={api} initialVendor={composeFor} onClose={closeCompose} onCreated={(id) => { closeCompose(); void load(); setOpenId(id); }} /> : null}
       {profileOpen ? <ProfilePanel api={api} onClose={() => setProfileOpen(false)} /> : null}
     </>
   );

@@ -1,12 +1,13 @@
 'use client';
 
-import { Pager, Pagination, useDebounced } from '../ui';
+import { Pager, Pagination, useDebounced, useMember } from '../ui';
 
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCcw } from 'lucide-react';
 import { PlanModel, SubscriptionRow, apiRequest, todayIso, dateInputValue, addDaysIso, classNames, statusTone } from '../lib';
 
 export default function SubscriptionsPage() {
+  const canManage = useMember().can('money.write');
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -109,8 +110,8 @@ export default function SubscriptionsPage() {
           return (
           <div className="ops-row" key={row.id}>
             <div><strong>{row.cafe_name}</strong><small className="source-note">#{row.vendor_id} · {row.owner_name || 'No owner'}</small></div><span>{row.package?.name || row.package?.code || '-'}{row.set_by_super_admin ? <small className="source-note">Super admin</small> : null}</span><span><b className={classNames('status-pill', row.is_active ? 'good' : statusTone(row.status))}>{row.is_active ? 'active now' : row.status}</b></span><span>{dateInputValue(row.period_end) || '-'}</span>
-            <button aria-expanded={editingId === row.vendor_id} onClick={() => setEditingId(editingId === row.vendor_id ? null : row.vendor_id)}>Manage</button>
-            {editingId === row.vendor_id && <div className="subscription-editor"><h3>Manage {row.cafe_name}</h3><label>Plan
+            {canManage ? <button aria-expanded={editingId === row.vendor_id} onClick={() => setEditingId(editingId === row.vendor_id ? null : row.vendor_id)}>Manage</button> : <span />}
+            {canManage && editingId === row.vendor_id && <div className="subscription-editor"><h3>Manage {row.cafe_name}</h3><label>Plan
             <select value={planByVendor[row.vendor_id] || ''} onChange={(e) => setPlanByVendor((prev) => ({ ...prev, [row.vendor_id]: e.target.value }))}><option value="">Choose plan</option>{plans.filter((plan) => plan.enabled).map((plan) => <option key={plan.code} value={plan.code}>{plan.name}</option>)}</select></label>
             <div className="subscription-period-controls">
               <label>Starts<input type="date" aria-label={`Plan start for ${row.cafe_name}`} value={period.start} onChange={(e) => setPeriodByVendor((prev) => ({ ...prev, [row.vendor_id]: { ...period, start: e.target.value } }))} /></label>

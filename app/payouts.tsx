@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, BadgeCheck, Banknote, Check, Copy, CreditCard, Download, FilePlus2, HandCoins, Landmark, ReceiptIndianRupee, RefreshCcw, Settings, Store, Wallet, X, Zap } from 'lucide-react';
 import InvoicesView from './invoices';
+import { useMember } from './_console/ui';
 
 type Api = <T>(path: string, init?: RequestInit) => Promise<T>;
 
@@ -219,6 +220,8 @@ function downloadCsv(overview: Overview) {
 function CafePayoutDrawer({ api, vendorId, day, autoActive, onClose, onChanged, onInvoice }: {
   api: Api; vendorId: number; day: string; autoActive: boolean; onClose: () => void; onChanged: () => void; onInvoice: (vendorId: number) => void;
 }) {
+  const { can } = useMember();
+  const canPay = can('money.write');
   const [detail, setDetail] = useState<Detail | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [utr, setUtr] = useState('');
@@ -360,7 +363,7 @@ function CafePayoutDrawer({ api, vendorId, day, autoActive, onClose, onChanged, 
                 {detail.bank.configured ? (
                   <span className="inline-actions">
                     <b className={`status-pill ${detail.bank.verified ? 'good' : 'warn'}`}>{detail.bank.verified ? 'Verified' : 'Not verified'}</b>
-                    <button disabled={busy} onClick={() => void verifyBank(!detail.bank.verified)}>{detail.bank.verified ? 'Mark unverified' : 'Mark verified'}</button>
+                    <button disabled={busy || !canPay} hidden={!canPay} onClick={() => void verifyBank(!detail.bank.verified)}>{detail.bank.verified ? 'Mark unverified' : 'Mark verified'}</button>
                   </span>
                 ) : null}
               </div>
@@ -401,7 +404,9 @@ function CafePayoutDrawer({ api, vendorId, day, autoActive, onClose, onChanged, 
 
             <section className="e2e-card payout-form">
               <h3>Record payout</h3>
-              {selectedAmount <= 0 ? (
+              {!canPay ? (
+                <p className="cx-muted">Your role can view payouts. Recording or undoing a payout needs a Finance, Admin or Owner account.</p>
+              ) : selectedAmount <= 0 ? (
                 <>
                   <p>{unpaid.length ? (selectedAmount < 0 ? `The selected rows net to ${inr(selectedAmount)}: this cafe owes Hash platform fees, so there is nothing to pay. The fees are netted from its next payout, or you can bill them now.` : 'Select at least one unpaid row.') : 'Nothing is due to this cafe up to this day.'}</p>
                   {detail.due_now < 0 ? <div className="inline-actions"><button className="action-button primary" onClick={() => onInvoice(vendorId)}><FilePlus2 size={15} /> Bill the fees on an invoice</button></div> : null}
@@ -435,7 +440,7 @@ function CafePayoutDrawer({ api, vendorId, day, autoActive, onClose, onChanged, 
                     <span>{p.utr || '—'}</span>
                     <span><b className={`status-pill ${p.status === 'SUCCESS' ? 'good' : p.status === 'FAILED' ? 'bad' : 'warn'}`} title={p.failure_reason || p.remarks || ''}>{p.status === 'SUCCESS' ? 'Paid' : p.status === 'FAILED' ? 'Undone/failed' : 'Processing'}</b></span>
                     <span>{p.created_by || '—'}</span>
-                    <span>{p.status === 'SUCCESS' && p.method !== 'razorpayx' ? <button disabled={busy} onClick={() => void undo(p)}>Undo</button> : null}</span>
+                    <span>{canPay && p.status === 'SUCCESS' && p.method !== 'razorpayx' ? <button disabled={busy} onClick={() => void undo(p)}>Undo</button> : null}</span>
                   </div>
                 ))}
                 {!detail.payouts.length ? <div className="empty-state">No payouts yet.</div> : null}
@@ -449,6 +454,8 @@ function CafePayoutDrawer({ api, vendorId, day, autoActive, onClose, onChanged, 
 }
 
 function PayoutSettingsPanel({ api, onClose, onSaved }: { api: Api; onClose: () => void; onSaved: () => void }) {
+  const { can } = useMember();
+  const editable = can('settings.write');
   const [settings, setSettings] = useState<PayoutSettings | null>(null);
   const [form, setForm] = useState({ key_id: '', key_secret: '', account_number: '', webhook_secret: '', payout_mode: 'IMPS', eod_run_time: '23:45', min_payout_amount: '1', auto_payout_enabled: false });
   const [busy, setBusy] = useState(false);
@@ -523,6 +530,8 @@ function PayoutSettingsPanel({ api, onClose, onSaved }: { api: Api; onClose: () 
         {notice ? <div className="action-notice good">{notice}</div> : null}
         {!settings ? <div className="empty-state">Loading…</div> : (
           <div className="payout-drawer-body">
+            {!editable ? <div className="action-notice">Payout settings hold the RazorpayX keys, so only an Owner or Admin can change them.</div> : null}
+            <fieldset className="cx-fieldset-plain" disabled={!editable}>
             {!settings.secrets_key_configured ? <div className="action-notice warn">Before saving keys, set PAYOUT_SECRETS_KEY (32+ random characters) on the hfg-onboard server. It encrypts the keys at rest.</div> : null}
             <section className="e2e-card">
               <h3>RazorpayX</h3>
@@ -549,9 +558,10 @@ function PayoutSettingsPanel({ api, onClose, onSaved }: { api: Api; onClose: () 
               <small className="payout-hint">Runs once a day after this time. The server needs CRON_JOB_API_KEY and a scheduler calling POST /api/cron/payouts/eod every 10 to 15 minutes. Webhook URL for RazorpayX: /api/webhooks/razorpayx (payout events).</small>
               {settings.auto_payout.last_run_at ? <small className="payout-hint">Last run {prettyStamp(settings.auto_payout.last_run_at)}: {settings.auto_payout.last_run_summary?.paid ?? 0} paid, {settings.auto_payout.last_run_summary?.failed ?? 0} failed, {settings.auto_payout.last_run_summary?.skipped ?? 0} skipped ({inr(settings.auto_payout.last_run_summary?.amount || 0)}).</small> : null}
             </section>
+            </fieldset>
             <div className="modal-actions">
               <button className="action-button secondary" onClick={onClose}>Close</button>
-              <button className="action-button primary" disabled={busy} onClick={() => void save()}>Save settings</button>
+              {editable ? <button className="action-button primary" disabled={busy} onClick={() => void save()}>Save settings</button> : null}
             </div>
           </div>
         )}
@@ -571,6 +581,7 @@ export default function PayoutsPage({ api, query = '' }: { api: Api; query?: str
   const [showSettings, setShowSettings] = useState(false);
   const [filter, setFilter] = useState<'all' | 'due' | 'paid' | 'owes'>('all');
   const [composeFor, setComposeFor] = useState<number | null>(null);
+  const canPay = useMember().can('money.write');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -712,7 +723,7 @@ export default function PayoutsPage({ api, query = '' }: { api: Api; query?: str
                   <strong className={r.due_now < 0 ? 'payout-negative' : r.due_now > 0 ? 'payout-amber' : ''}>{inr(r.due_now)}</strong>
                   <span>{r.paid_today_count ? <><strong className="payout-positive">{inr(r.paid_today)}</strong><small className="payout-sub">{paidUtrs.length ? `UTR ${paidUtrs.join(', ')}` : `${r.paid_today_count} transfer${r.paid_today_count > 1 ? 's' : ''}`}</small></> : r.invoiced_open ? <small className="payout-sub">{inr(r.invoiced_open)} invoiced</small> : '—'}</span>
                   <span><b className={`status-pill ${STATUS_META[r.status]?.tone || 'neutral'}`}>{STATUS_META[r.status]?.label || r.status}</b></span>
-                  <button className={r.status === 'due' ? 'action-button primary' : ''} onClick={() => setOpenVendor(r.vendor_id)}>{r.status === 'due' ? <><CreditCard size={14} /> Pay</> : 'Details'}</button>
+                  <button className={canPay && r.status === 'due' ? 'action-button primary' : ''} onClick={() => setOpenVendor(r.vendor_id)}>{canPay && r.status === 'due' ? <><CreditCard size={14} /> Pay</> : 'Details'}</button>
                 </div>
               );
             })}
@@ -726,7 +737,7 @@ export default function PayoutsPage({ api, query = '' }: { api: Api; query?: str
             <div className="action-notice warn payout-recover">
               <AlertTriangle size={16} />
               <span>Some cafes owe Hash platform fees on bookings they collected ({inr(s.to_recover)}). They are netted from the next payout automatically, or you can bill them now.</span>
-              <button onClick={() => { setComposeFor(null); setTab('invoices'); }}><FilePlus2 size={14} /> Create invoices</button>
+              {canPay ? <button onClick={() => { setComposeFor(null); setTab('invoices'); }}><FilePlus2 size={14} /> Create invoices</button> : null}
             </div>
           ) : null}
         </>

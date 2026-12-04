@@ -18,7 +18,6 @@ type Product = {
 };
 type Filter = Approval | 'all';
 
-const APPROVERS = ['owner', 'admin', 'operations'];
 const LABEL: Record<Approval, string> = { pending: 'Pending review', approved: 'Live', rejected: 'Rejected' };
 const TONE: Record<Approval, string> = { pending: 'warn', approved: 'good', rejected: 'bad' };
 
@@ -36,8 +35,8 @@ const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'nume
 const specText = (v: unknown) => (Array.isArray(v) ? v.join(', ') : typeof v === 'object' && v ? JSON.stringify(v) : String(v ?? ''));
 
 export default function ProductsPage() {
-  const { member } = useMember();
-  const canReview = Boolean(member && APPROVERS.includes(member.role));
+  // Approving or rejecting needs cafes.write (Owner, Admin, Operations); the marketplace proxy enforces the same roles.
+  const canReview = useMember().can('cafes.write');
   const [rows, setRows] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -87,6 +86,7 @@ export default function ProductsPage() {
 
       {message ? <div className="action-notice good">{message}</div> : null}
       {error ? <div className="action-notice bad">{error}</div> : null}
+      {!canReview ? <div className="action-notice">Your role can view products. Approving or rejecting products needs an Operations, Admin or Owner account.</div> : null}
 
       <div className="contracts-toolbar">
         <div className="segmented-filter">

@@ -91,10 +91,23 @@ type TeamUser = { id: number; email: string; name: string; role: string; role_la
 const ROLE_HELP: Record<string, string> = {
   owner: 'Everything, including adding other owners.',
   admin: 'Everything except managing owners.',
-  operations: 'Onboard cafes, review documents, follow-ups, catalog. No money moves.',
-  finance: 'Payouts, invoices, subscriptions and plans. Read-only on cafes.',
-  viewer: 'Can see everything, change nothing.',
+  operations: 'Cafes, onboarding leads, win-back, verification, follow-ups, games, partners, contracts and products. No money moves or settings.',
+  finance: 'Payouts, invoices, invoice profile, cafe subscriptions and plans. Read-only on cafes and everything else.',
+  viewer: 'Sees every page and report, except the team and audit log. Changes nothing.',
 };
+
+// Who can change each area. Reading is open to every role except where noted. Kept in step with
+// ROLE_PERMISSIONS and permission_for in hfg-onboard (services/admin_auth.py).
+const AREA_ACCESS: Array<{ area: string; who: string }> = [
+  { area: 'All cafes, onboarding leads, win-back, verification, follow-ups', who: 'Owner, Admin, Operations' },
+  { area: 'Games, partners, partner contracts, products', who: 'Owner, Admin, Operations' },
+  { area: 'Payouts, invoices, invoice profile, cafe subscriptions, plans', who: 'Owner, Admin, Finance' },
+  { area: 'Payout settings (RazorpayX keys)', who: 'Owner, Admin' },
+  { area: 'Email & reminders, email templates, system emails, sender settings', who: 'Owner, Admin' },
+  { area: 'WhatsApp, newsletter, push notifications, kiosk releases', who: 'Owner, Admin' },
+  { area: 'Dashboard, analytics, sent emails', who: 'Read-only for every role' },
+  { area: 'Team & roles, audit log (view and change)', who: 'Owner, Admin. Only an owner manages owners' },
+];
 
 function TeamTab() {
   const { member, can } = useMember();
@@ -185,6 +198,10 @@ function TeamTab() {
           <section className="cx-card">
             <h3><ShieldCheck size={16} /> What each role can do</h3>
             <dl className="cx-kv compact">{Object.entries(ROLE_HELP).map(([role, help]) => <div key={role}><dt>{role[0].toUpperCase() + role.slice(1)}</dt><dd>{help}</dd></div>)}</dl>
+          </section>
+          <section className="cx-card">
+            <h3><ShieldCheck size={16} /> Who can change each area</h3>
+            <dl className="cx-kv compact">{AREA_ACCESS.map((row) => <div key={row.area}><dt>{row.area}</dt><dd>{row.who}</dd></div>)}</dl>
           </section>
         </div>
       </div>

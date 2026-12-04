@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Gamepad2, Plus } from 'lucide-react';
 import { GameRow, apiRequest } from '../lib';
+import { useMember } from '../ui';
 
 type CatalogPlatform = { id: number; slug: string; display_name: string; game_count: number };
 const emptyGame = { name: '', genre: '', release_date: '', description: '', cover_image_url: '', console_catalog_ids: [] as number[] };
@@ -18,6 +19,7 @@ function GameArtwork({ url, name }: { url?: string; name: string }) {
 }
 
 export default function GamesPage() {
+  const canEdit = useMember().can('cafes.write');
   const [games, setGames] = useState<GameRow[]>([]);
   const [platforms, setPlatforms] = useState<CatalogPlatform[]>([]);
   const [query, setQuery] = useState('');
@@ -103,11 +105,11 @@ export default function GamesPage() {
   return <section className="page-stack games-page">
     <div className="hero-row compact-hero">
       <div><h1>Games</h1><p>Manage game artwork and availability across your catalog.</p></div>
-      <div className="inline-actions"><input aria-label="Search games" placeholder="Search the full catalog" value={query} disabled={loading} onChange={(e) => setQuery(e.target.value)} /><button disabled={loading} onClick={() => setRevision((value) => value + 1)}>Refresh</button><button className="action-button primary" disabled={saving || uploading} onClick={() => setShowAdd((value) => !value)}><Plus size={16} /> Add Game</button></div>
+      <div className="inline-actions"><input aria-label="Search games" placeholder="Search the full catalog" value={query} disabled={loading} onChange={(e) => setQuery(e.target.value)} /><button disabled={loading} onClick={() => setRevision((value) => value + 1)}>Refresh</button>{canEdit ? <button className="action-button primary" disabled={saving || uploading} onClick={() => setShowAdd((value) => !value)}><Plus size={16} /> Add Game</button> : null}</div>
     </div>
     {message ? <div role="status" className="action-notice good">{message}</div> : null}
     {error ? <div role="alert" className="action-notice bad">{error}</div> : null}
-    {showAdd ? <form className="e2e-card game-create-form" onSubmit={createGame}>
+    {showAdd && canEdit ? <form className="e2e-card game-create-form" onSubmit={createGame}>
       <div className="hero-row"><div><h2>Add a game</h2></div><button type="button" disabled={saving || uploading} onClick={() => setNewGame({ ...emptyGame, name: 'Grand Theft Auto VI', genre: 'Action-adventure', cover_image_url: gtaCover, console_catalog_ids: platforms.filter((p) => ['playstation', 'xbox'].includes(p.slug)).map((p) => p.id) })}>Use GTA 6 template</button></div>
       <fieldset disabled={saving || uploading} className="game-editor">
         <div className="game-cover-editor"><GameArtwork url={newGame.cover_image_url} name={newGame.name} /><label>Upload cover<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => void uploadCover(e.target.files?.[0])} /></label><small>JPG, PNG or WebP · up to 5 MB. Landscape artwork works best.</small><label>Or paste an image URL<input type="url" maxLength={500} placeholder="https://…" value={newGame.cover_image_url} onChange={(e) => setNewGame({ ...newGame, cover_image_url: e.target.value })} /></label></div>

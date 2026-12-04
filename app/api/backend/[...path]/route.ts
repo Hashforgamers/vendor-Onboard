@@ -7,6 +7,9 @@ const READ_METHODS = ["GET", "HEAD", "OPTIONS"];
 // Roles that may change cafes, the games catalog and partner products.
 const CATALOG_WRITERS = ["owner", "admin", "operations"];
 const SETTINGS_WRITERS = ["owner", "admin"];
+// Partner, product and game catalog endpoints on hfg-onboard also check the key and the
+// member's session (role needs cafes.write), so forward both, like for /admin paths.
+const CATALOG_ROOTS = ["collaborators", "products", "games"];
 
 async function proxy(request: NextRequest, pathSegments: string[]): Promise<NextResponse> {
   const session = request.cookies.get(SESSION_COOKIE)?.value;
@@ -25,6 +28,7 @@ async function proxy(request: NextRequest, pathSegments: string[]): Promise<Next
 
   const isAdmin = pathSegments[0] === "admin";
   const isWhatsApp = isAdmin && pathSegments[1] === "whatsapp";
+  const isCatalog = CATALOG_ROOTS.includes(pathSegments[0]);
   const adminKey = process.env.SUPER_ADMIN_API_KEY;
 
   // hfg-onboard checks /admin requests itself (session + role). Everything else, and
@@ -47,6 +51,10 @@ async function proxy(request: NextRequest, pathSegments: string[]): Promise<Next
   headers.set("accept", "application/json");
   if (isWhatsApp && !adminKey) {
     return NextResponse.json({error:"WhatsApp admin access is not configured. Set the same SUPER_ADMIN_API_KEY in the super-admin and booking service deployments."},{status:503});
+  }
+  if (isCatalog && adminKey) {
+    headers.set("x-admin-key", adminKey);
+    headers.set("x-admin-session", session);
   }
   if (isAdmin) {
     if (!adminKey) return NextResponse.json({ error: "Set SUPER_ADMIN_API_KEY in this deployment to the same value as hfg-onboard." }, { status: 503 });

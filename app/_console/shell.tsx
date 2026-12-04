@@ -67,6 +67,15 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
   },
 ];
 
+/** The permission a role needs to change things on each page (see Settings > Team & roles).
+ * Pages left out are read-only (Analytics) or mix several permissions (Dashboard, Settings). */
+export const SECTION_WRITE_PERMISSION: Partial<Record<string, string>> = {
+  cafes: 'cafes.write', leads: 'cafes.write', winback: 'cafes.write', approval: 'cafes.write', followups: 'cafes.write',
+  payments: 'money.write', subscriptions: 'money.write', plans: 'money.write',
+  games: 'cafes.write', partners: 'cafes.write', products: 'cafes.write',
+  whatsapp: 'settings.write', newsletter: 'settings.write', 'notification-context': 'settings.write', kiosk: 'settings.write',
+};
+
 export const navItems = navGroups.flatMap((group) => group.items.map((item) => ({ ...item, group: group.label })));
 const SECTION_IDS = new Set<string>(navItems.map((item) => item.id));
 // Old links keep working.
@@ -216,7 +225,8 @@ export default function ConsoleShell() {
               <strong>{current.label}</strong>
             </div>
             <div className="cx-topbar-right">
-              {member.role === 'viewer' ? <span className="cx-pill tone-neutral">View only</span> : null}
+              {member.role === 'viewer' || (SECTION_WRITE_PERMISSION[current.id] && !member.permissions.includes(SECTION_WRITE_PERMISSION[current.id] as string))
+                ? <span className="cx-pill tone-neutral" title={`Your role (${member.role_label}) can view this page but not change it.`}>View only</span> : null}
               <div className="cx-user-menu">
                 <button type="button" className="cx-user-button" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>
                   <span className="cx-avatar">{initials(member.name)}</span>
