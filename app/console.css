@@ -1071,3 +1071,11 @@ button.cx-funnel-stage:hover { border-color: var(--cx-border-strong); background
 @media (max-height: 700px) {
   .cx-palette-trigger { display: none; } /* ⌘K still opens search */
 }
+
+/* Win-back: stage explanations and the verification hand-off */
+.wx-col-hint { margin: -2px 12px 6px; font-size: 11px; line-height: 1.35; color: var(--cx-muted); }
+.wx-how { margin: 0; padding: 10px 12px 10px 28px; display: grid; gap: 4px; background: #f6f4ff; border: 1px solid #e4defc; border-radius: 10px; font-size: 12px; line-height: 1.45; color: var(--cx-text, #1f2433); }
+.wx-how strong { font-weight: 600; }
+.vx-parked { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 10px; background: #f6f4ff; border: 1px solid #e4defc; font-size: 12px; line-height: 1.45; color: var(--cx-muted); }
+.vx-parked svg { flex: none; margin-top: 2px; color: #6d5bd0; }
+.vx-parked .cx-link { font-size: 12px; padding: 0; }

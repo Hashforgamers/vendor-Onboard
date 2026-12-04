@@ -107,14 +107,16 @@ export type WinbackStats = {
 export type WTemplate = { key: string; name: string; description: string; subject: string; customized: boolean; inputs: string[]; action: boolean };
 
 export const W_STAGES: Array<{ id: WStage; label: string; tone: string; hint: string }> = [
-  { id: 'identified', label: 'Identified', tone: 'accent', hint: 'Left the app, nobody has reached out yet' },
-  { id: 'contacted', label: 'Contacted', tone: 'info', hint: 'We reached them by call, WhatsApp or email' },
-  { id: 'interested', label: 'Interested', tone: 'teal', hint: 'Open to coming back' },
-  { id: 'reverifying', label: 'Re-verifying docs', tone: 'warn', hint: 'Fresh documents asked for or under review' },
-  { id: 'offer_sent', label: 'Offer sent', tone: 'violet', hint: 'Comeback offer emailed, waiting for the claim' },
-  { id: 'reactivated', label: 'Reactivated', tone: 'good', hint: 'Live in the app again' },
-  { id: 'not_interested', label: 'Not interested', tone: 'bad', hint: 'Not coming back for now' },
+  { id: 'identified', label: 'Identified', tone: 'accent', hint: 'Left the app. Nobody has reached out yet.' },
+  { id: 'contacted', label: 'Contacted', tone: 'info', hint: 'Reached by call, WhatsApp or email. Moves here on the first touch.' },
+  { id: 'interested', label: 'Interested', tone: 'teal', hint: 'Open to coming back. Their documents now show in Verification.' },
+  { id: 'reverifying', label: 'Re-verifying docs', tone: 'warn', hint: 'Fresh documents asked for, or sent back for a proper review.' },
+  { id: 'offer_sent', label: 'Offer sent', tone: 'violet', hint: 'Claim link emailed. Claiming starts the plan; Reactivated happens by itself once live.' },
+  { id: 'reactivated', label: 'Reactivated', tone: 'good', hint: 'Live in the app again. Set automatically.' },
+  { id: 'not_interested', label: 'Not interested', tone: 'bad', hint: 'Not coming back for now.' },
 ];
+/** Stages where the cafe's documents are held back from the Verification queue. */
+export const W_PARKED: WStage[] = ['identified', 'contacted', 'not_interested'];
 export const W_OPEN: WStage[] = ['identified', 'contacted', 'interested', 'reverifying', 'offer_sent'];
 export const wStageMeta = (stage: WStage) => W_STAGES.find((s) => s.id === stage) || W_STAGES[0];
 
