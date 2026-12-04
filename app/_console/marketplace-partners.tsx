@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Copy, ExternalLink, FileSignature, RefreshCcw, Search } from 'lucide-react';
+import { ExternalLink, FileSignature, RefreshCcw, Search } from 'lucide-react';
 import { useMember } from './ui';
 import { ContractsPanel, TeamPanel, PartnerOption } from './partner-contracts';
 
@@ -32,8 +32,6 @@ type Partner = {
   business_details?: Record<string, string> | null;
 };
 
-type Onboarded = { vendor_id: string; email: string; temporary_password: string };
-
 async function call<T>(init?: RequestInit): Promise<T> {
   const res = await fetch('/api/marketplace/partners', { ...init, cache: 'no-store' });
   const text = await res.text();
@@ -58,16 +56,12 @@ export default function MarketplacePartners() {
   const [tab, setTab] = useState<Tab>(() => (typeof window !== 'undefined' && /contracts/.test(window.location.hash) ? 'contracts' : 'partners'));
   const [contractFor, setContractFor] = useState<PartnerOption | null>(null);
   const clearContractFor = useCallback(() => setContractFor(null), []);
-  const blank = { name: '', email: '', commission: '10', payment_mode: 'hash_collects' as Partner['payment_mode'] };
   const [rows, setRows] = useState<Partner[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [setupNeeded, setSetupNeeded] = useState(false);
   const [message, setMessage] = useState('');
   const [query, setQuery] = useState('');
-  const [form, setForm] = useState(blank);
-  const [saving, setSaving] = useState(false);
-  const [created, setCreated] = useState<Onboarded | null>(null);
   const [busyId, setBusyId] = useState('');
 
   const load = useCallback(async () => {
@@ -91,20 +85,6 @@ export default function MarketplacePartners() {
     bank: rows.filter((r) => r.status === 'active' && !r.bank_verified).length,
   }), [rows]);
 
-  const onboard = async () => {
-    setError(''); setMessage(''); setCreated(null);
-    const commission = Number(form.commission);
-    if (form.name.trim().length < 2) return setError('Enter the partner business name.');
-    if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) return setError('Enter the owner email the partner will sign in with.');
-    if (!Number.isFinite(commission) || commission < 0 || commission > 100) return setError('Commission must be between 0 and 100%.');
-    setSaving(true);
-    try {
-      const data = await call<{ result: Onboarded }>({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'onboard', name: form.name.trim(), email: form.email.trim(), commission_bps: Math.round(commission * 100), payment_mode: form.payment_mode }) });
-      setCreated(data.result); setForm(blank); await load();
-    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to onboard partner.'); }
-    finally { setSaving(false); }
-  };
-
   const setStatus = async (row: Partner, status: Partner['status']) => {
     if (status === 'suspended' && !window.confirm(`Suspend ${row.name}? Their listings disappear from the storefront and they cannot use the partner console.`)) return;
     setBusyId(row.id); setError(''); setMessage('');
@@ -113,7 +93,6 @@ export default function MarketplacePartners() {
     finally { setBusyId(''); }
   };
 
-  const credentials = created ? `Hash partner console: ${PARTNER_CONSOLE_URL}\nEmail: ${created.email}\nTemporary password: ${created.temporary_password}\nYou will be asked to set a new password at first sign-in.` : '';
 
   return (
     <section className="page-stack">
@@ -134,7 +113,7 @@ export default function MarketplacePartners() {
         ))}
       </div>
 
-      {tab === 'contracts' ? <ContractsPanel partners={rows} prefill={contractFor} onPrefillUsed={clearContractFor} canWrite={canWrite} /> : null}
+      {tab === 'contracts' ? <ContractsPanel partners={rows} prefill={contractFor} onPrefillUsed={clearContractFor} canWrite={canWrite} onPartnersChanged={load} /> : null}
       {tab === 'team' ? <TeamPanel canWrite={canWrite} /> : null}
 
       {tab === 'partners' ? <>
@@ -145,27 +124,16 @@ export default function MarketplacePartners() {
       <div className="partner-stats">
         <div><span>Partners</span><strong>{stats.total}</strong></div>
         <div><span>Active</span><strong>{stats.active}</strong></div>
-        <div><span>Listings awaiting review</span><strong>{stats.pending}</strong></div>
+        <a href="#products" className={stats.pending ? 'stat-link warn' : 'stat-link'}><span>Products awaiting review</span><strong>{stats.pending}</strong></a>
         <div><span>Active without verified bank</span><strong>{stats.bank}</strong></div>
       </div>
 
-      <section className="e2e-card">
-        <h3>Onboard a partner</h3>
-        <p>Creates the partner and its owner login on the partner console. Share the temporary password once; they set their own at first sign-in, then add business and bank details there.</p>
-        <div className="form-grid-compact four">
-          <label>Business name<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Brand or company" /></label>
-          <label>Owner email<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="owner@partner.com" /></label>
-          <label>Commission %<input type="number" min={0} max={100} step={0.01} value={form.commission} onChange={(e) => setForm({ ...form, commission: e.target.value })} /></label>
-          <label>Payments<select value={form.payment_mode} onChange={(e) => setForm({ ...form, payment_mode: e.target.value as Partner['payment_mode'] })}><option value="hash_collects">Hash collects, pays out partner</option><option value="vendor_direct">Partner collects directly</option></select></label>
+      <section className="e2e-card onboard-note">
+        <div>
+          <h3>Onboard a partner</h3>
+          <p>New partners join the marketplace through a signed contract. Draft the contract in the Contracts tab; when the partner e-signs, their partner login is created from the contract terms and emailed to them with a link to the partner dashboard.</p>
         </div>
-        <div className="inline-actions"><button className="action-button primary" disabled={saving || setupNeeded} onClick={() => void onboard()}>{saving ? 'Creating…' : 'Create partner login'}</button></div>
-        {created ? (
-          <div className="action-notice good partner-credentials">
-            <strong>Partner created. Copy these now; the password is not shown again.</strong>
-            <pre>{credentials}</pre>
-            <button onClick={() => void navigator.clipboard.writeText(credentials).then(() => setMessage('Credentials copied.'))}><Copy size={14} /> Copy credentials</button>
-          </div>
-        ) : null}
+        {canWrite ? <button className="action-button primary compact" onClick={() => setTab('contracts')}><FileSignature size={15} /> Go to contracts</button> : null}
       </section>
 
       <div className="form-grid-compact partner-search"><label><span><Search size={13} /> Search partners</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name, email or city" /></label></div>
@@ -173,7 +141,7 @@ export default function MarketplacePartners() {
       <div className="ops-table marketplace-partners-table">
         <div className="ops-head"><span>Partner</span><span>Status</span><span>Terms</span><span>Listings</span><span>Bank</span><span>Sales</span><span>Actions</span></div>
         {loading && !rows.length ? <div className="empty-state">Loading partners…</div> : null}
-        {!loading && !filtered.length && !error ? <div className="empty-state">{rows.length ? 'No partners match.' : 'No partners yet. Onboard one above.'}</div> : null}
+        {!loading && !filtered.length && !error ? <div className="empty-state">{rows.length ? 'No partners match.' : 'No partners yet. Partners appear here once their contract is signed.'}</div> : null}
         {filtered.map((row) => (
           <div className="ops-row" key={row.id}>
             <div><strong>{row.name}</strong><small>{row.owner_email || 'No owner login'}{row.city ? ` · ${row.city}` : ''}</small></div>
@@ -191,7 +159,7 @@ export default function MarketplacePartners() {
           </div>
         ))}
       </div>
-      <p className="muted-note">Listing approvals, bank verification, orders and payouts are handled in the partner console as a Hash super admin.</p>
+      <p className="muted-note">Product approvals are in Products. Bank verification, orders and payouts are handled in the partner console as a Hash super admin.</p>
 
       </> : null}
     </section>

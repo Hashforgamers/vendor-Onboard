@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, Plus, RefreshCcw } from 'lucide-react';
+import { Download, Plus, RefreshCcw, HeartHandshake } from 'lucide-react';
 import { VendorRow, apiRequest, cityForVendor, formatMoney, statusTone, todayIso } from '../lib';
 import type { SectionProps } from '../shell';
 import { EmptyState, Notice, PageHeader, Pager, Pagination, Pill, SearchField, Segmented, SkeletonRows, errorText, formatDate, initials, useDebounced, useMember } from '../ui';
@@ -130,6 +130,7 @@ export default function CafesSection({ openVendorId, tab, navigate }: SectionPro
       <PageHeader
         title="Cafes"
         actions={<>
+          {(stage === 'hidden' || stage === 'paused') && (counts[stage] || 0) > 0 ? <button className="cx-button primary" onClick={() => navigate('winback')}><HeartHandshake size={15} /> Win them back</button> : null}
           {stage === 'hidden' && can('cafes.write') && (counts.hidden || 0) > 0 ? <button className="cx-button danger-ghost" onClick={() => void suspendHidden()} disabled={suspending}>{suspending ? 'Suspending…' : `Suspend all ${counts.hidden}`}</button> : null}
           <button className="cx-button ghost" onClick={refresh} disabled={loading}><RefreshCcw size={15} className={loading ? 'spin' : ''} /> Refresh</button>
           <button className="cx-button" onClick={() => void exportCsv()} disabled={exporting}><Download size={15} /> {exporting ? 'Exporting…' : 'Export CSV'}</button>

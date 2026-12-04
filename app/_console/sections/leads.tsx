@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlarmClock, CalendarClock, Columns3, Inbox, List, MessageCircle, Phone, RefreshCcw, Target, TrendingUp, UserRound, UsersRound,
+  AlarmClock, BarChart3, CalendarClock, Columns3, Inbox, List, MessageCircle, Phone, RefreshCcw, Rows3, Target, TrendingUp, UserRound, UsersRound,
 } from 'lucide-react';
 import { apiRequest, classNames } from '../lib';
 import type { SectionProps } from '../shell';
 import {
-  EmptyState, Notice, PageHeader, Pager, SearchField, Segmented, SkeletonRows, StatCard, errorText, initials, relativeTime, useDebounced, useMember,
+  EmptyState, Notice, PageHeader, Pager, SearchField, Segmented, SkeletonRows, errorText, initials, relativeTime, useDebounced, useMember,
 } from '../ui';
 import LeadDrawer, { FollowUpBadge, StagePill, TemperatureDot } from './lead-drawer';
 import {
@@ -15,7 +15,7 @@ import {
   stageMeta, stepProgress, telHref, waHref, whatsappTemplates,
 } from './leads-shared';
 
-type View = 'pipeline' | 'table' | 'followups';
+type View = 'pipeline' | 'table' | 'followups' | 'insights';
 type TableStage = 'open' | 'all' | Stage;
 type Due = '' | 'overdue' | 'today' | 'upcoming' | 'none';
 
@@ -25,11 +25,67 @@ const RANGES = [
   { id: '30', label: 'Last 30 days' },
   { id: '90', label: 'Last 90 days' },
 ];
+const VIEWS: Array<{ id: View; label: string; icon: React.ComponentType<{ size?: number }> }> = [
+  { id: 'pipeline', label: 'Pipeline', icon: Columns3 },
+  { id: 'table', label: 'Table', icon: Rows3 },
+  { id: 'followups', label: 'Follow-ups', icon: AlarmClock },
+  { id: 'insights', label: 'Insights', icon: BarChart3 },
+];
+const VIEW_KEY = 'hash.console.leads.view';
+const isView = (value: unknown): value is View => VIEWS.some((v) => v.id === value);
+
+/** View from `#leads?view=…` (or the shell's `?tab=…`), then the last one used, then Pipeline. */
+function initialView(tab: string | null | undefined): View {
+  if (typeof window === 'undefined') return 'pipeline';
+  const fromHash = new URLSearchParams(window.location.hash.split('?')[1] || '').get('view');
+  if (isView(fromHash)) return fromHash;
+  if (isView(tab)) return tab;
+  try {
+    const saved = window.localStorage.getItem(VIEW_KEY);
+    if (isView(saved)) return saved;
+  } catch { /* storage blocked */ }
+  return 'pipeline';
+}
+
+/** Keep `view=` in the hash without firing hashchange (the shell would re-route). */
+function rememberView(view: View) {
+  try { window.localStorage.setItem(VIEW_KEY, view); } catch { /* storage blocked */ }
+  const [path, query = ''] = window.location.hash.replace(/^#/, '').split('?');
+  if (!path.startsWith('leads')) return;
+  const params = new URLSearchParams(query);
+  params.delete('tab');
+  params.set('view', view);
+  const next = `#${path}?${params}`;
+  if (window.location.hash !== next) window.history.replaceState(window.history.state, '', next);
+}
+
 const BOARD_LIMIT = 200;
 const CLOSED_COLUMN_CARDS = 12;
 
 function istDaysAgo(days: number) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(Date.now() - days * 86_400_000));
+}
+
+/** Small change marker for the KPI strip: "↑9", "↓2" or nothing. */
+function delta(current: number, previous: number) {
+  const diff = current - previous;
+  if (!diff) return null;
+  return { text: `${diff > 0 ? '↑' : '↓'}${Math.abs(diff).toLocaleString('en-IN')}`, up: diff > 0 };
+}
+
+function KpiItem({ icon: Icon, label, value, delta: change, note, tone, title, onClick }: {
+  icon: React.ComponentType<{ size?: number }>; label: string; value: number | string | undefined; delta?: { text: string; up: boolean } | null;
+  note?: string | null; tone?: 'warn' | 'bad'; title?: string; onClick?: () => void;
+}) {
+  return (
+    <button type="button" className={classNames('lx-kpi', tone)} onClick={onClick} title={title}>
+      <Icon size={14} />
+      <span>{label}</span>
+      {value === undefined ? <i className="cx-skeleton lx-kpi-skeleton" /> : <strong>{typeof value === 'number' ? value.toLocaleString('en-IN') : value}</strong>}
+      {change ? <small className={change.up ? 'up' : 'down'}>{change.text}</small> : null}
+      {note ? <small className="note">{note}</small> : null}
+    </button>
+  );
 }
 
 function trend(current: number, previous: number, unit: string) {
@@ -91,7 +147,7 @@ function Sources({ stats, onPick }: { stats: LeadStats | null; onPick: (source: 
     <table className="lx-mini-table">
       <thead><tr><th>Source</th><th>Leads</th><th>Won</th><th>Rate</th></tr></thead>
       <tbody>
-        {stats.by_source.slice(0, 6).map((row) => (
+        {stats.by_source.slice(0, 12).map((row) => (
           <tr key={row.source} onClick={() => onPick(row.source)}>
             <td>{row.source === '(direct)' ? 'Direct' : row.source}</td>
             <td>{row.total}</td>
@@ -104,18 +160,40 @@ function Sources({ stats, onPick }: { stats: LeadStats | null; onPick: (source: 
   );
 }
 
-function TrendSpark({ stats }: { stats: LeadStats | null }) {
-  if (!stats?.trend.length) return null;
+function TrendChart({ stats }: { stats: LeadStats | null }) {
+  if (!stats) return <div className="lx-chart-skeleton cx-skeleton" />;
+  if (!stats.trend.length) return <p className="lx-muted">No leads yet.</p>;
   const max = Math.max(1, ...stats.trend.map((t) => t.new));
   return (
-    <div className="lx-spark" aria-label="New and converted leads per week, last 12 weeks">
+    <div className="lx-trend" aria-label="New and converted leads per week, last 12 weeks">
       {stats.trend.map((t) => (
-        <span key={t.week} title={`Week of ${t.week}: ${t.new} new, ${t.converted} converted`}>
-          <b style={{ height: `${(t.new / max) * 100}%` }} />
-          <i style={{ height: `${(t.converted / max) * 100}%` }} />
-        </span>
+        <div key={t.week} title={`Week of ${t.week}: ${t.new} new, ${t.converted} converted`}>
+          <span className="lx-trend-bars">
+            <b style={{ height: `${(t.new / max) * 100}%` }}>{t.new ? <em>{t.new}</em> : null}</b>
+            <i style={{ height: `${(t.converted / max) * 100}%` }} />
+          </span>
+          <small>{new Date(`${t.week}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</small>
+        </div>
       ))}
     </div>
+  );
+}
+
+function OwnerTable({ stats, owners, onPick }: { stats: LeadStats; owners: Owner[]; onPick: (email: string) => void }) {
+  return (
+    <table className="lx-mini-table">
+      <thead><tr><th>Owner</th><th>Open</th><th>Due</th><th>Converted</th></tr></thead>
+      <tbody>
+        {stats.by_owner.map((row) => (
+          <tr key={row.owner_email} onClick={() => onPick(row.owner_email)}>
+            <td>{owners.find((o) => o.email === row.owner_email)?.name || row.owner_name || row.owner_email}</td>
+            <td>{row.open}</td>
+            <td className={row.due ? 'lx-warn-text' : ''}>{row.due}</td>
+            <td>{row.converted}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -158,9 +236,9 @@ function LeadCard({ lead, owners, onOpen, onWhatsApp, draggable, onDragStart }: 
   );
 }
 
-function Board({ leads, owners, canWrite, onOpen, onMove, onWhatsApp, truncated }: {
+function Board({ leads, owners, canWrite, onOpen, onMove, onWhatsApp, truncated, mobileStage, onMobileStage }: {
   leads: Lead[]; owners: Owner[]; canWrite: boolean; onOpen: (lead: Lead) => void; onMove: (lead: Lead, stage: Stage) => void;
-  onWhatsApp: (lead: Lead) => void; truncated: boolean;
+  onWhatsApp: (lead: Lead) => void; truncated: boolean; mobileStage: Stage; onMobileStage: (stage: Stage) => void;
 }) {
   const [dragging, setDragging] = useState<number | null>(null);
   const [over, setOver] = useState<Stage | null>(null);
@@ -180,13 +258,22 @@ function Board({ leads, owners, canWrite, onOpen, onMove, onWhatsApp, truncated 
   return (
     <div className="lx-board-wrap">
       {truncated ? <p className="lx-muted lx-board-note">Showing the {BOARD_LIMIT} most recent leads. Search or filter to narrow down.</p> : null}
+      {/* Phones: pick one stage, see its leads as a list. */}
+      <div className="lx-stage-picker" role="tablist" aria-label="Stage">
+        {STAGES.map((stage) => (
+          <button key={stage.id} type="button" role="tab" aria-selected={mobileStage === stage.id} className={classNames(`lx-${stage.tone}`, mobileStage === stage.id && 'active')}
+            onClick={() => onMobileStage(stage.id)}>
+            <i className="lx-dot" />{stage.label}<em>{grouped[stage.id].length}</em>
+          </button>
+        ))}
+      </div>
       <div className="lx-board">
         {STAGES.map((stage) => {
           const cards = grouped[stage.id];
           const closed = stage.id === 'converted' || stage.id === 'lost';
           const visible = closed && !expanded[stage.id] ? cards.slice(0, CLOSED_COLUMN_CARDS) : cards;
           return (
-            <section key={stage.id} className={classNames('lx-column', `lx-${stage.tone}`, over === stage.id && 'over', closed && 'closed')}
+            <section key={stage.id} className={classNames('lx-column', `lx-${stage.tone}`, over === stage.id && 'over', closed && 'closed', mobileStage === stage.id && 'mobile-active')}
               onDragOver={(e) => { if (dragging !== null && canWrite) { e.preventDefault(); setOver(stage.id); } }}
               onDragLeave={() => setOver((current) => (current === stage.id ? null : current))}
               onDrop={(e) => {
@@ -303,7 +390,8 @@ function LostDialog({ lead, onCancel, onConfirm }: { lead: Lead; onCancel: () =>
 export default function LeadsSection({ navigate, tab }: SectionProps) {
   const { member, can } = useMember();
   const canWrite = can('cafes.write');
-  const [view, setView] = useState<View>(tab === 'table' ? 'table' : tab === 'followups' ? 'followups' : 'pipeline');
+  const [view, setView] = useState<View>(() => initialView(tab));
+  const [mobileStage, setMobileStage] = useState<Stage>('new');
   const [search, setSearch] = useState('');
   const [owner, setOwner] = useState('');
   const [source, setSource] = useState('');
@@ -335,6 +423,16 @@ export default function LeadsSection({ navigate, tab }: SectionProps) {
     return params;
   }, [owner, source, range]);
 
+  useEffect(() => { rememberView(view); }, [view]);
+  useEffect(() => {
+    // A link or back/forward to `#leads?view=…` while the page is open.
+    const sync = () => {
+      const next = new URLSearchParams(window.location.hash.split('?')[1] || '').get('view');
+      if (isView(next)) setView(next);
+    };
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
   useEffect(() => { setPage(1); }, [view, debounced, owner, source, range, tableStage, step, due]);
 
   const handleError = (e: unknown, fallback: string) => {
@@ -370,7 +468,7 @@ export default function LeadsSection({ navigate, tab }: SectionProps) {
         params.set('per_page', String(BOARD_LIMIT));
         const data = await apiRequest<LeadList>(`admin/onboarding-leads?${params}`);
         if (id === request.current) setList(data);
-      } else {
+      } else if (view === 'table') {
         if (tableStage !== 'all') params.set('stage', tableStage);
         if (due) params.set('due', due);
         params.set('page', String(page)); params.set('per_page', '25');
@@ -437,55 +535,49 @@ export default function LeadsSection({ navigate, tab }: SectionProps) {
   const filtersActive = Boolean(debounced || owner || source || range || step !== null);
   const leads = list?.leads || [];
 
+  const switchView = (next: View) => { setView(next); window.scrollTo({ top: 0 }); };
+  const openTable = (stage: TableStage) => { setTableStage(stage); switchView('table'); };
+  const stageCounts = list?.stage_counts;
+
   return (
     <div className="cx-stack lx-page">
       <PageHeader
         eyebrow="Cafes"
         title="Onboarding leads"
         description="Cafe owners who started the self-onboarding form. Call, WhatsApp or email them, set follow-ups and move them to converted."
-        actions={<>
-          <Segmented<View> label="Leads view" value={view} onChange={setView} options={[
-            { id: 'pipeline', label: 'Pipeline' },
-            { id: 'table', label: 'Table' },
-            { id: 'followups', label: 'Follow-ups', count: k ? k.follow_ups_due : undefined },
-          ]} />
-          <button className="cx-button ghost" onClick={refresh} disabled={loading}><RefreshCcw size={15} className={loading ? 'spin' : ''} /> Refresh</button>
-        </>}
+        actions={<button className="cx-button ghost small" onClick={refresh} disabled={loading}><RefreshCcw size={14} className={loading ? 'spin' : ''} /> Refresh</button>}
       />
 
       {setupNeeded ? <Notice tone="warn">{setupNeeded}</Notice> : null}
       <Notice tone="good" onClose={() => setNotice('')}>{notice}</Notice>
       <Notice tone="bad" onClose={() => setError('')}>{error}</Notice>
 
-      <div className="cx-stat-grid">
-        <StatCard label="New this week" icon={Inbox} tone="accent" loading={!k} value={k?.new_this_week.toLocaleString('en-IN')}
-          hint={k ? trend(k.new_this_week, k.new_last_week, 'week') : null} onClick={() => { setView('table'); setTableStage('new'); }} />
-        <StatCard label="Follow-ups due" icon={AlarmClock} tone={k?.overdue ? 'bad' : 'warn'} loading={!k} value={k?.follow_ups_due.toLocaleString('en-IN')}
-          hint={k ? (k.overdue ? `${k.overdue} overdue · ${k.unassigned} open leads unassigned` : `${k.unassigned} open leads unassigned`) : null} onClick={() => setView('followups')} />
-        <StatCard label="Conversion rate" icon={Target} tone="good" loading={!k} value={k ? percent(k.conversion_rate, 1) : null}
-          hint={k ? `${k.converted} of ${k.total} leads${k.median_days_to_convert !== null ? ` · ${k.median_days_to_convert}d median` : ''}` : null} />
-        <StatCard label="Converted this month" icon={TrendingUp} tone="good" loading={!k} value={k?.converted_this_month.toLocaleString('en-IN')}
-          hint={k ? trend(k.converted_this_month, k.converted_last_month, 'month') : null} onClick={() => { setView('table'); setTableStage('converted'); }} />
+      <div className="lx-kpis" aria-label="Lead numbers">
+        <KpiItem icon={Inbox} label="New this week" value={k?.new_this_week} delta={k ? delta(k.new_this_week, k.new_last_week) : null}
+          title={k ? trend(k.new_this_week, k.new_last_week, 'week') : undefined} onClick={() => openTable('new')} />
+        <KpiItem icon={AlarmClock} label="Follow-ups due" value={k?.follow_ups_due} tone={k?.overdue ? 'bad' : k?.follow_ups_due ? 'warn' : undefined}
+          note={k?.overdue ? `${k.overdue} overdue` : null} title={k ? `${k.unassigned} open leads unassigned` : undefined} onClick={() => switchView('followups')} />
+        <KpiItem icon={Target} label="Conversion" value={k ? percent(k.conversion_rate, 1) : undefined}
+          title={k ? `${k.converted} of ${k.total} leads${k.median_days_to_convert !== null ? ` · ${k.median_days_to_convert}d median to convert` : ''}` : undefined}
+          onClick={() => switchView('insights')} />
+        <KpiItem icon={TrendingUp} label="Converted this month" value={k?.converted_this_month} delta={k ? delta(k.converted_this_month, k.converted_last_month) : null}
+          title={k ? trend(k.converted_this_month, k.converted_last_month, 'month') : undefined} onClick={() => openTable('converted')} />
+        <KpiItem icon={UserRound} label="Unassigned" value={k?.unassigned} onClick={() => { setOwner('unassigned'); openTable('open'); }} />
       </div>
 
-      <div className="lx-insights">
-        <section className="cx-card">
-          <div className="cx-card-head"><div><h2><Columns3 size={15} /> Pipeline</h2><p>Leads in each stage</p></div><TrendSpark stats={stats} /></div>
-          <StageFunnel stats={stats} onPick={(stage) => { setView('table'); setTableStage(stage); }} />
-        </section>
-        <section className="cx-card">
-          <div className="cx-card-head"><div><h2><List size={15} /> Form drop-off</h2><p>Reached each step · stopped there</p></div></div>
-          <FormDropoff stats={stats} onPick={(s) => { setView('table'); setTableStage('open'); setStep(s); }} />
-        </section>
-        <section className="cx-card">
-          <div className="cx-card-head"><div><h2><UsersRound size={15} /> Sources</h2><p>Where leads come from and convert</p></div></div>
-          <Sources stats={stats} onPick={(s) => setSource(s)} />
-        </section>
-      </div>
-
-      <div className="cx-toolbar lx-toolbar">
-        <SearchField value={search} onChange={setSearch} placeholder="Name, phone, email or cafe" />
-        <div className="cx-toolbar-right">
+      <div className="lx-bar-sticky">
+        <div className="lx-tabs" role="tablist" aria-label="Leads view">
+          {VIEWS.map((v) => {
+            const count = v.id === 'followups' ? k?.follow_ups_due : undefined;
+            return (
+              <button key={v.id} type="button" role="tab" aria-selected={view === v.id} className={view === v.id ? 'active' : ''} onClick={() => switchView(v.id)}>
+                <v.icon size={14} />{v.label}{count !== undefined ? <em className={count ? 'due' : ''}>{count}</em> : null}
+              </button>
+            );
+          })}
+        </div>
+        <div className="lx-filters">
+          <SearchField value={search} onChange={setSearch} placeholder="Name, phone, email or cafe" />
           <select className="cx-select" aria-label="Owner" value={owner} onChange={(e) => setOwner(e.target.value)}>
             <option value="">All owners</option>
             {member?.email ? <option value="me">My leads</option> : null}
@@ -499,26 +591,26 @@ export default function LeadsSection({ navigate, tab }: SectionProps) {
           <select className="cx-select" aria-label="Created" value={range} onChange={(e) => setRange(e.target.value)}>
             {RANGES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
           </select>
-          {filtersActive ? <button type="button" className="cx-button ghost small" onClick={() => { setSearch(''); setOwner(''); setSource(''); setRange(''); setStep(null); }}>Clear filters</button> : null}
+          {step !== null ? <span className="cx-chip">Stopped at: {stats?.by_step[step]?.label || `Step ${step + 1}`}<button type="button" aria-label="Clear step filter" onClick={() => setStep(null)}>×</button></span> : null}
+          {filtersActive ? <button type="button" className="cx-link lx-clear" onClick={() => { setSearch(''); setOwner(''); setSource(''); setRange(''); setStep(null); }}>Clear</button> : null}
         </div>
       </div>
-      {step !== null ? <div className="cx-chips"><span className="cx-chip">Stopped at: {stats?.by_step[step]?.label || `Step ${step + 1}`}<button type="button" aria-label="Clear step filter" onClick={() => setStep(null)}>×</button></span></div> : null}
 
       {view === 'pipeline' ? (
         list === null && loading ? <section className="cx-card flush"><SkeletonRows rows={4} columns={5} /></section>
           : leads.length || filtersActive ? (
             <Board leads={leads} owners={owners} canWrite={canWrite} onOpen={(lead) => setSelected(lead.id)} onMove={moveLead} onWhatsApp={openWhatsApp}
-              truncated={(list?.total || 0) > leads.length} />
+              truncated={(list?.total || 0) > leads.length} mobileStage={mobileStage} onMobileStage={setMobileStage} />
           ) : <section className="cx-card"><EmptyState title="No onboarding leads yet">Leads appear here as soon as a cafe owner types their name, email or phone in the onboarding form.</EmptyState></section>
       ) : null}
 
       {view === 'table' ? (
-        <>
-          <div className="cx-toolbar">
+        <section className="cx-card flush lx-table-card">
+          <div className="lx-table-filters">
             <Segmented<TableStage> label="Stage" value={tableStage} onChange={setTableStage} options={[
-              { id: 'open', label: 'All open', count: list ? OPEN_STAGES.reduce((sum, s) => sum + (list.stage_counts[s] || 0), 0) : undefined },
-              ...STAGES.map((s) => ({ id: s.id as TableStage, label: s.label, count: list?.stage_counts[s.id] })),
-              { id: 'all', label: 'All', count: list ? Object.values(list.stage_counts).reduce((a, b) => a + b, 0) : undefined },
+              { id: 'open', label: 'All open', count: stageCounts ? OPEN_STAGES.reduce((sum, s) => sum + (stageCounts[s] || 0), 0) : undefined },
+              ...STAGES.map((s) => ({ id: s.id as TableStage, label: s.label, count: stageCounts?.[s.id] })),
+              { id: 'all', label: 'All', count: stageCounts ? Object.values(stageCounts).reduce((a, b) => a + b, 0) : undefined },
             ]} />
             <div className="cx-chips">
               {([['', 'Any follow-up'], ['overdue', `Overdue${list ? ` · ${list.due_counts.overdue}` : ''}`], ['today', `Today${list ? ` · ${list.due_counts.today}` : ''}`], ['upcoming', 'Upcoming'], ['none', 'Not set']] as Array<[Due, string]>).map(([id, label]) => (
@@ -526,21 +618,48 @@ export default function LeadsSection({ navigate, tab }: SectionProps) {
               ))}
             </div>
           </div>
-          <section className="cx-card flush">
+          <div className="lx-table-scroll">
             {list === null ? <SkeletonRows rows={8} columns={6} /> : leads.length ? <LeadTable leads={leads} owners={owners} onOpen={(lead) => setSelected(lead.id)} />
               : <EmptyState title="No leads match">Try another stage or clear the filters.</EmptyState>}
-            <Pager pagination={list ? { page: list.page, per_page: list.per_page, total: list.total, total_pages: list.pages } : null} onPage={setPage} loading={loading} />
-          </section>
-        </>
+          </div>
+          <Pager pagination={list ? { page: list.page, per_page: list.per_page, total: list.total, total_pages: list.pages } : null} onPage={setPage} loading={loading} />
+        </section>
       ) : null}
 
       {view === 'followups' ? (
-        <div className="cx-stack tight">
+        <div className="lx-followup-grid">
           <FollowupList title="Due now" tone="bad" leads={dueLeads} owners={owners} canWrite={canWrite} onOpen={(lead) => setSelected(lead.id)} onWhatsApp={openWhatsApp} onSnooze={snooze}
             empty="Nothing due. Nice work." />
           <FollowupList title="Coming up" tone="accent" leads={upcoming} owners={owners} canWrite={canWrite} onOpen={(lead) => setSelected(lead.id)} onWhatsApp={openWhatsApp} onSnooze={snooze}
             empty="No upcoming follow-ups. Open a lead and set one." />
           <p className="lx-muted lx-hint"><CalendarClock size={13} /> Follow-ups are due until midnight India time. Converted and lost leads drop off this list.</p>
+        </div>
+      ) : null}
+
+      {view === 'insights' ? (
+        <div className="lx-insights">
+          <section className="cx-card">
+            <div className="cx-card-head"><div><h2><Columns3 size={15} /> Pipeline by stage</h2><p>Leads in each stage. Click a stage to open it in the table.</p></div></div>
+            <StageFunnel stats={stats} onPick={(stage) => openTable(stage)} />
+          </section>
+          <section className="cx-card">
+            <div className="cx-card-head"><div><h2><TrendingUp size={15} /> New and converted per week</h2><p>Last 12 weeks · <span className="lx-key new" /> new <span className="lx-key won" /> converted</p></div></div>
+            <TrendChart stats={stats} />
+          </section>
+          <section className="cx-card">
+            <div className="cx-card-head"><div><h2><List size={15} /> Form drop-off</h2><p>How many reached each step, and how many stopped there. Click a step to see those leads.</p></div></div>
+            <FormDropoff stats={stats} onPick={(s) => { setStep(s); openTable('open'); }} />
+          </section>
+          <section className="cx-card">
+            <div className="cx-card-head"><div><h2><UsersRound size={15} /> Sources</h2><p>Where leads come from and how they convert. Click a source to filter.</p></div></div>
+            <Sources stats={stats} onPick={(s) => { setSource(s); switchView('pipeline'); }} />
+          </section>
+          {stats?.by_owner.length ? (
+            <section className="cx-card lx-span">
+              <div className="cx-card-head"><div><h2><UserRound size={15} /> Team</h2><p>Open leads, follow-ups due and conversions per owner</p></div></div>
+              <OwnerTable stats={stats} owners={owners} onPick={(email) => { setOwner(email); switchView('pipeline'); }} />
+            </section>
+          ) : null}
         </div>
       ) : null}
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Download, ExternalLink, FileQuestion, FileText, Mail, MoreHorizontal, RefreshCcw, ShieldCheck, UserRound, X } from 'lucide-react';
+import { Check, Download, ExternalLink, FileQuestion, FileText, HeartHandshake, Mail, MoreHorizontal, RefreshCcw, ShieldCheck, UserRound, X } from 'lucide-react';
 import type { SectionProps } from '../shell';
 import { Notice, PageHeader, Pager, Pagination, Pill, SearchField, Segmented, errorText, formatDate, relativeTime, useDebounced, useMember } from '../ui';
 import VendorDetailModal from './cafe-drawer';
@@ -86,6 +86,7 @@ export default function VerificationSection({ openVendorId, tab, navigate }: Sec
   const [pagination, setPagination] = useState<Pagination | null>(null);
   const [counts, setCounts] = useState<{ cafes_to_review: number; cafes_awaiting_reupload: number } | null>(null);
   const [queueLoading, setQueueLoading] = useState(false);
+  const [parked, setParked] = useState(0);
   const [selectedId, setSelectedId] = useState<number | null>(openVendorId || null);
   const [detail, setDetail] = useState<VendorDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
@@ -109,8 +110,8 @@ export default function VerificationSection({ openVendorId, tab, navigate }: Sec
     const params = new URLSearchParams({ filter, page: String(page), per_page: '25' });
     if (debouncedSearch) params.set('search', debouncedSearch);
     try {
-      const data = await apiRequest<{ cafes: QueueRow[]; pagination: Pagination }>(`admin/verification/queue?${params}`);
-      if (id === queueRequest.current) { setQueue(data.cafes); setPagination(data.pagination); }
+      const data = await apiRequest<{ cafes: QueueRow[]; pagination: Pagination; winback_parked?: number }>(`admin/verification/queue?${params}`);
+      if (id === queueRequest.current) { setQueue(data.cafes); setPagination(data.pagination); setParked(data.winback_parked || 0); }
     } catch (e) { if (id === queueRequest.current) { setQueue([]); setError(errorText(e, 'Could not load the queue.')); } }
     finally { if (id === queueRequest.current) setQueueLoading(false); }
     apiRequest<{ documents: { cafes_to_review: number; cafes_awaiting_reupload: number } }>('admin/console/summary').then((s) => setCounts(s.documents)).catch(() => undefined);
@@ -169,13 +170,12 @@ export default function VerificationSection({ openVendorId, tab, navigate }: Sec
   const rejectDocument = () => activeDoc && activeId && run(`Re-upload requested for ${active.label}. The owner was emailed and a follow-up opened.`,
     () => apiRequest(`admin/vendors/${activeId}/documents/${activeDoc.id}/request-reupload`, json({ reason: reason.trim() })),
     () => { setRejecting(false); setReason(''); nextUnreviewed(); });
+  // Every document is opened and approved one by one before activation. (A one-click
+  // "approve all & activate" used to mark unopened files verified.)
   const activate = () => {
-    if (!activeId || !detail) return;
-    const pending = docs.map((d) => d.doc).filter((d): d is ReviewDocument => Boolean(d) && (d!.status || '').toLowerCase() !== 'verified');
-    const prompt = pending.length ? `Approve the ${pending.length} remaining document(s) and activate ${detail.cafe_name}?` : `Activate ${detail.cafe_name}?`;
-    if (!window.confirm(`${prompt} It shows in the Hash app once it also has an active plan.`)) return;
+    if (!activeId || !detail || verifiedCount < REQUIRED_DOCUMENTS.length) return;
+    if (!window.confirm(`Activate ${detail.cafe_name}? It shows in the Hash app once it also has an active plan.`)) return;
     void run(`${detail.cafe_name} is active.`, async () => {
-      if (pending.length) await apiRequest(`admin/vendors/${activeId}/documents/verify`, json({ document_ids: pending.map((d) => d.id), status: 'verified' }));
       await apiRequest(`admin/vendors/${activeId}/status`, json({ status: 'active', changed_by: 'super_admin_dashboard' }));
     });
   };
@@ -222,6 +222,13 @@ export default function VerificationSection({ openVendorId, tab, navigate }: Sec
             {queue && !queue.length ? <div className="vx-queue-empty">{filter === 'awaiting_reupload' ? 'No cafes owe a re-upload.' : 'Nothing waiting for review.'}</div> : null}
           </div>
           <Pager pagination={pagination} onPage={setPage} loading={queueLoading} />
+          {parked ? (
+            <p className="vx-parked">
+              <HeartHandshake size={14} />
+              <span>{parked} lost {parked === 1 ? 'cafe is' : 'cafes are'} waiting in Win-back. Their documents show up here once they are Interested.{' '}
+                <button type="button" className="cx-link" onClick={() => navigate('winback')}>Open Win-back</button></span>
+            </p>
+          ) : null}
         </aside>
 
         <section className="vx-review">
@@ -265,6 +272,9 @@ export default function VerificationSection({ openVendorId, tab, navigate }: Sec
                   <div><dt>Document</dt><dd>{active?.label}</dd></div>
                   <div><dt>Status</dt><dd><Pill tone={docTone(activeDoc?.status)}>{docLabel(activeDoc?.status)}</Pill></dd></div>
                   <div><dt>Uploaded</dt><dd>{activeDoc?.uploaded_at ? formatDate(activeDoc.uploaded_at, true) : '—'}</dd></div>
+                  {activeDoc && ['verified', 'rejected'].includes((activeDoc.status || '').toLowerCase()) ? (
+                    <div><dt>Reviewed by</dt><dd>{activeDoc.reviewed_by ? `${activeDoc.reviewed_by.split('@')[0]} · ${formatDate(activeDoc.reviewed_at, true)}` : <span className="cx-muted" title="Approved before reviewers were recorded, possibly with the old one-click approve all">Not recorded</span>}</dd></div>
+                  ) : null}
                 </dl>
                 {activeDoc ? <div className="vx-file-links">
                   <a href={documentFileUrl(activeId, activeDoc.id)} target="_blank" rel="noreferrer"><ExternalLink size={13} /> Open</a>
@@ -289,8 +299,9 @@ export default function VerificationSection({ openVendorId, tab, navigate }: Sec
 
                 <div className="vx-decision">
                   <div className="vx-progress"><b><i style={{ width: `${(verifiedCount / REQUIRED_DOCUMENTS.length) * 100}%` }} /></b><span>{verifiedCount} of {REQUIRED_DOCUMENTS.length} approved</span></div>
-                  {canReview ? <button className="cx-button primary" disabled={busy || isLive || !allRequiredUploaded} onClick={activate} title={!allRequiredUploaded ? 'All four documents must be uploaded first' : undefined}>
-                    <ShieldCheck size={15} /> {isLive ? 'Cafe is active' : verifiedCount === REQUIRED_DOCUMENTS.length ? 'Activate cafe' : 'Approve all & activate'}
+                  {canReview ? <button className="cx-button primary" disabled={busy || isLive || !allRequiredUploaded || verifiedCount < REQUIRED_DOCUMENTS.length} onClick={activate}
+                    title={!allRequiredUploaded ? 'All four documents must be uploaded first' : verifiedCount < REQUIRED_DOCUMENTS.length ? 'Open and approve each document first' : undefined}>
+                    <ShieldCheck size={15} /> {isLive ? 'Cafe is active' : verifiedCount === REQUIRED_DOCUMENTS.length ? 'Activate cafe' : `Approve ${REQUIRED_DOCUMENTS.length - verifiedCount} more to activate`}
                   </button> : <small className="cx-muted">Your role can view documents only.</small>}
                 </div>
               </aside>

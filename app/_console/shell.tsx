@@ -4,14 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import {
-  BarChart3, Bell, BookOpenCheck, ChevronDown, ClipboardCheck, CreditCard, Gamepad2, Grid2X2, Handshake, KeyRound, LogOut, Mail, Megaphone,
+  BarChart3, Bell, BookOpenCheck, HeartHandshake, ChevronDown, ClipboardCheck, CreditCard, Gamepad2, Grid2X2, Handshake, KeyRound, LogOut, Mail, Megaphone,
   Monitor, Package, Search, Settings, SlidersHorizontal, Store, UserRound, WalletCards,
 } from 'lucide-react';
 import { HASH_LOGO_URL, apiRequest, classNames } from './lib';
 import { Member, MemberContext, SkeletonRows, initials, useDebounced } from './ui';
 
 export type SectionId =
-  | 'overview' | 'analytics' | 'cafes' | 'leads' | 'approval' | 'followups'
+  | 'overview' | 'analytics' | 'cafes' | 'leads' | 'winback' | 'approval' | 'followups'
   | 'payments' | 'subscriptions' | 'plans'
   | 'games' | 'partners' | 'products'
   | 'whatsapp' | 'newsletter' | 'notification-context'
@@ -29,6 +29,7 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
     items: [
       { id: 'cafes', label: 'All cafes', icon: Store, keywords: 'onboarded registry vendors' },
       { id: 'leads', label: 'Onboarding leads', icon: UserRound, keywords: 'pipeline signups funnel' },
+      { id: 'winback', label: 'Win-back', icon: HeartHandshake, keywords: 'churned lost hidden comeback reactivate offer retention' },
       { id: 'approval', label: 'Verification', icon: ClipboardCheck, keywords: 'documents approval kyc review' },
       { id: 'followups', label: 'Follow-ups', icon: BookOpenCheck, keywords: 'tasks reminders chase' },
     ],
@@ -78,7 +79,7 @@ export const SECTION_WRITE_PERMISSION: Partial<Record<string, string>> = {
 export const navItems = navGroups.flatMap((group) => group.items.map((item) => ({ ...item, group: group.label })));
 const SECTION_IDS = new Set<string>(navItems.map((item) => item.id));
 // Old links keep working.
-const ALIASES: Record<string, SectionId> = { payouts: 'payments', verification: 'approval', 'cafe-payouts': 'payments' };
+const ALIASES: Record<string, SectionId> = { 'win-back': 'winback', payouts: 'payments', verification: 'approval', 'cafe-payouts': 'payments' };
 
 const loading = () => <div className="cx-section-loading"><SkeletonRows rows={5} columns={4} /></div>;
 // Each section is its own chunk and loads its own data only when opened.
@@ -87,6 +88,7 @@ const sections: Record<SectionId, React.ComponentType<SectionProps>> = {
   analytics: dynamic(() => import('./sections/analytics'), { loading }),
   cafes: dynamic(() => import('./sections/cafes'), { loading }),
   leads: dynamic(() => import('./sections/leads'), { loading }),
+  winback: dynamic(() => import('./sections/winback'), { loading }),
   approval: dynamic(() => import('./sections/verification'), { loading }),
   followups: dynamic(() => import('./sections/followups'), { loading }),
   payments: dynamic(() => import('./sections/payouts'), { loading }),
