@@ -65,6 +65,8 @@ export type VendorDocument = {
   documentUrl?: string;
   status: string;
   uploaded_at?: string;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
 };
 
 export type VendorDetail = {

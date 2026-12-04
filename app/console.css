@@ -1006,3 +1006,68 @@ button.cx-funnel-stage:hover { border-color: var(--cx-border-strong); background
 @media (max-width: 640px) {
   .lx-bar-sticky { position: static; }
 }
+
+/* ---------- cafe win-back (wx-*, reuses lx-*) ---------- */
+
+.wx-quick { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.wx-card-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.wx-card-tags:empty { display: none; }
+.wx-card-tags span { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 999px; font-size: 11px; background: #f1f3f8; color: var(--cx-muted); }
+.wx-card-tags span.warn { background: rgba(194, 124, 0, 0.12); color: #9a6200; }
+.wx-card-tags span.good { background: rgba(19, 138, 97, 0.12); color: #0f7351; }
+.wx-cols { grid-template-columns: 34px minmax(180px, 1.5fr) minmax(140px, 1.1fr) 160px minmax(140px, 1.2fr) 140px minmax(90px, 0.7fr) 130px; }
+.wx-cols > span:first-child { display: flex; align-items: center; justify-content: center; }
+.wx-docs-cell { font-size: 12.5px; color: var(--cx-muted); }
+.wx-docs-cell.warn { color: #9a6200; font-weight: 600; }
+.wx-docs-cell.good { color: #0f7351; }
+.wx-bulk { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--cx-border); background: rgba(90, 77, 230, 0.06); }
+.wx-offer-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.wx-offer-status { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--cx-muted); }
+.wx-offer-status.good { color: #0f7351; }
+.wx-doc-pick { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.wx-doc-pick label { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--cx-border); border-radius: 8px; cursor: pointer; }
+.wx-doc-pick label span { display: grid; gap: 2px; }
+.wx-doc-pick small, .wx-docs small { font-size: 12px; color: var(--cx-muted); }
+.wx-docs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.wx-docs li { display: grid; gap: 2px; font-size: 13px; }
+.wx-docs small.wx-good { color: #0f7351; }
+.wx-docs small.wx-warn { color: #9a6200; }
+.wx-docs small.wx-bad { color: #cc3a3a; }
+.wx-left { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 13px; color: #cc3a3a; }
+.wx-ready { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.wx-ready li { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+.wx-ready li i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; flex: none; background: rgba(204, 58, 58, 0.12); color: #cc3a3a; }
+.wx-ready li.ok i { background: rgba(19, 138, 97, 0.14); color: #0f7351; }
+.wx-ready li span { display: grid; gap: 1px; }
+.wx-ready li small { font-size: 12px; color: var(--cx-muted); }
+@media (max-width: 900px) {
+  .wx-quick { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .wx-offer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wx-cols { grid-template-columns: 34px minmax(180px, 1.6fr) 160px minmax(140px, 1.2fr) 140px; }
+  .wx-cols > :nth-child(3), .wx-cols > :nth-child(7), .wx-cols > :nth-child(8) { display: none; }
+}
+
+/* ---------- sidebar fits the screen (no scrolling on laptop heights) ----------
+   21 sections + 5 group labels used to need ~980px, so the whole sidebar scrolled on a
+   ~780px laptop viewport. The list is denser now and tightens further on short screens;
+   only on very short windows does the section list itself scroll, with the brand pinned. */
+.cx-sidebar { overflow: hidden; gap: 10px; padding: 14px 12px 10px; }
+.cx-nav { gap: 8px; align-content: start; flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px; }
+.cx-nav::-webkit-scrollbar { display: none; }
+.cx-nav-group { gap: 1px; }
+.cx-nav-label { padding: 4px 10px 2px; }
+.cx-nav-item { min-height: 30px; }
+.cx-sidebar-foot { padding: 6px 10px 0; }
+@media (max-height: 860px) {
+  .cx-brand { padding: 0 8px 2px; }
+  .cx-brand span { display: none; }
+  .cx-palette-trigger { min-height: 30px; }
+  .cx-nav { gap: 4px; }
+  .cx-nav-label { padding: 3px 10px 1px; font-size: 10px; }
+  .cx-nav-item { min-height: 27px; font-size: 13px; }
+  .cx-nav-item svg { width: 15px; height: 15px; }
+  .cx-sidebar-foot { display: none; }
+}
+@media (max-height: 700px) {
+  .cx-palette-trigger { display: none; } /* ⌘K still opens search */
+}

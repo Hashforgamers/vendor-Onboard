@@ -171,7 +171,7 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
                   <button type="button" className="vx-doc-row-head" disabled={!d.doc} onClick={() => setPreviewType(previewType === d.type ? null : d.type)}>
                     <strong>{d.label}</strong>
                     <span>{d.doc?.uploaded_at ? new Date(d.doc.uploaded_at).toLocaleDateString('en-IN') : 'Not uploaded'}</span>
-                    <b className={classNames('doc-status', statusTone(d.doc?.status || 'pending'))}>{d.doc ? (d.doc.status === 'verified' ? 'approved' : d.doc.status === 'rejected' ? 're-upload asked' : 'to review') : 'missing'}</b>
+                    <b className={classNames('doc-status', statusTone(d.doc?.status || 'pending'))}>{d.doc ? (d.doc.status === 'verified' ? (d.doc.reviewed_by ? `approved by ${d.doc.reviewed_by.split('@')[0]}` : 'approved, reviewer not recorded') : d.doc.status === 'rejected' ? 're-upload asked' : 'to review') : 'missing'}</b>
                   </button>
                   {previewType === d.type && d.doc ? <div className="vx-doc-row-body">
                     <div className="vx-preview small"><DocumentPreview vendorId={vendor.vendor_id} doc={d.doc} /></div>
