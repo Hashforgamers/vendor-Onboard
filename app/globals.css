@@ -3375,3 +3375,50 @@ input::placeholder, textarea::placeholder { color: #98a2b3; }
   body.printing-invoice .modal-backdrop, body.printing-invoice .invoice-modal, body.printing-invoice .invoice-scroll { position: static !important; overflow: visible !important; max-height: none !important; background: #fff !important; padding: 0 !important; box-shadow: none !important; }
   body.printing-invoice .invoice-lines th, body.printing-invoice .invoice-totals .invoice-due, body.printing-invoice .invoice-stamp, body.printing-invoice .invoice-logo { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Partners: live marketplace partners from partners.hashforgamers.com */
+.partner-console-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 8px;
+  background: var(--lavender);
+  color: #0500a8;
+  font-weight: 800;
+  text-decoration: none;
+}
+.partner-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.partner-stats > div {
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: var(--panel);
+  display: grid;
+  gap: 6px;
+}
+.partner-stats span { color: var(--muted); font-size: 12px; }
+.partner-stats strong { font-size: 24px; }
+.marketplace-partners-table .ops-head,
+.marketplace-partners-table .ops-row {
+  min-width: 980px;
+  grid-template-columns: 1.6fr .7fr 1.1fr 1fr .8fr 1fr .8fr;
+}
+.marketplace-partners-table .ops-row > div:first-child { display: grid; gap: 3px; min-width: 0; }
+.marketplace-partners-table .ops-row small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.warn-text { color: #ffbe86; font-weight: 700; }
+.partner-search { max-width: 380px; grid-template-columns: 1fr !important; }
+.partner-credentials strong { color: var(--text); }
+.partner-search span { display: inline-flex; align-items: center; gap: 6px; }
+.partner-credentials { display: grid; gap: 10px; margin-top: 12px; }
+.partner-credentials pre { margin: 0; white-space: pre-wrap; font-size: 13px; color: var(--text); }
+.partner-credentials button { justify-self: start; }
+.muted-note { color: var(--muted); font-size: 12px; margin: 0; }
+.legacy-partners { border-top: 1px solid var(--line); padding-top: 16px; }
+.legacy-partners > summary { cursor: pointer; color: var(--muted); font-weight: 700; margin-bottom: 14px; }
+@media (max-width: 900px) { .partner-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
