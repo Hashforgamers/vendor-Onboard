@@ -1,15 +1,200 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { Collaborator, CollaboratorProduct, apiRequest, formatMoney } from '../lib';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, ExternalLink, RefreshCcw, Search, XCircle } from 'lucide-react';
+import { Drawer, useMember } from '../ui';
+import { PARTNER_CONSOLE_URL } from '../marketplace-partners';
+
+// Marketplace product review queue. Partners add products on partners.hashforgamers.com; every new or edited
+// product waits here until a Hash approver approves it (goes live) or rejects it with a note for the partner.
+// Data goes through /api/marketplace/products (server-side, internal key).
+
+type Approval = 'pending' | 'approved' | 'rejected';
+type Variant = { id: string; sku?: string | null; title?: string | null; options?: Record<string, string>; stock: number; price_inr: number | null };
+type Product = {
+  product_id: string; vendor_id: string; vendor_name: string; title: string; description?: string | null; thumbnail?: string | null;
+  gallery: string[]; approval: Approval; review_note: string; status: string; price_inr: number | null; stock: number;
+  categories: string[]; specifications: Record<string, unknown>; variants: Variant[]; kind?: string; updated_at: string;
+};
+type Filter = Approval | 'all';
+
+const APPROVERS = ['owner', 'admin', 'operations'];
+const LABEL: Record<Approval, string> = { pending: 'Pending review', approved: 'Live', rejected: 'Rejected' };
+const TONE: Record<Approval, string> = { pending: 'warn', approved: 'good', rejected: 'bad' };
+
+async function call<T>(init?: RequestInit): Promise<T> {
+  const res = await fetch('/api/marketplace/products', { ...init, cache: 'no-store' });
+  const text = await res.text();
+  let data: Record<string, unknown> = {};
+  try { data = text ? JSON.parse(text) : {}; } catch { data = { message: text.slice(0, 300) }; }
+  if (!res.ok && res.status === 401 && (data.code === 'signed_out' || data.code === 'session_expired')) window.location.href = `/login?next=${encodeURIComponent(window.location.pathname + window.location.hash)}`;
+  if (!res.ok) throw new Error(String(data.message || data.error || `Request failed (${res.status})`));
+  return data as T;
+}
+const rupees = (n: number | null | undefined) => (n == null ? '–' : `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`);
+const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const specText = (v: unknown) => (Array.isArray(v) ? v.join(', ') : typeof v === 'object' && v ? JSON.stringify(v) : String(v ?? ''));
 
 export default function ProductsPage() {
-  const blank = { name: '', category: 'other', unit_price: '', sku: '', stock_quantity: '0', min_order_quantity: '1', status: 'active', description: '' };
-  const [partners, setPartners] = useState<Collaborator[]>([]); const [partnerId, setPartnerId] = useState(''); const [rows, setRows] = useState<CollaboratorProduct[]>([]); const [form, setForm] = useState(blank); const [editing, setEditing] = useState<string | null>(null); const [error, setError] = useState(''); const [message, setMessage] = useState('');
-  const loadPartners = useCallback(async () => { try { const data = await apiRequest<Collaborator[]>('collaborators'); setPartners(data); setPartnerId((current) => current || data[0]?.collaborator_id || ''); } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load partners.'); } }, []);
-  const loadProducts = useCallback(async () => { if (!partnerId) return; try { setRows(await apiRequest<CollaboratorProduct[]>(`collaborators/${partnerId}/products`)); } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load products.'); } }, [partnerId]);
-  useEffect(() => { void loadPartners(); }, [loadPartners]); useEffect(() => { void loadProducts(); }, [loadProducts]);
-  const save = async () => { if (!partnerId) return; setError(''); setMessage(''); try { const payload = { ...form, unit_price: Number(form.unit_price), stock_quantity: Number(form.stock_quantity), min_order_quantity: Number(form.min_order_quantity) }; await apiRequest(editing ? `products/${editing}` : `collaborators/${partnerId}/products`, editing ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) } : (() => { const body = new FormData(); Object.entries(payload).forEach(([key, value]) => body.append(key, String(value))); return { method: 'POST', body }; })()); setForm(blank); setEditing(null); setMessage('Product saved.'); await loadProducts(); } catch (e) { setError(e instanceof Error ? e.message : 'Unable to save product.'); } };
-  const remove = async (id: string) => { if (!window.confirm('Delete this product?')) return; try { await apiRequest(`products/${id}`, { method: 'DELETE' }); await loadProducts(); } catch (e) { setError(e instanceof Error ? e.message : 'Unable to delete product.'); } };
-  return <section className="page-stack"><div className="hero-row compact-hero"><div><h1>Products</h1><p>Partner inventory and product catalog management.</p></div><select value={partnerId} onChange={(e) => setPartnerId(e.target.value)}><option value="">Choose partner</option>{partners.map((partner) => <option key={partner.collaborator_id} value={partner.collaborator_id}>{partner.brand_name}</option>)}</select></div>{message ? <div className="action-notice good">{message}</div> : null}{error ? <div className="action-notice bad">{error}</div> : null}<section className="e2e-card"><div className="form-grid-compact four"><label>Name<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label><label>Category<input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} /></label><label>Price<input type="number" value={form.unit_price} onChange={(e) => setForm({ ...form, unit_price: e.target.value })} /></label><label>SKU<input value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} /></label><label>Stock<input type="number" value={form.stock_quantity} onChange={(e) => setForm({ ...form, stock_quantity: e.target.value })} /></label><label>Minimum qty<input type="number" value={form.min_order_quantity} onChange={(e) => setForm({ ...form, min_order_quantity: e.target.value })} /></label><label>Status<select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option value="active">Active</option><option value="inactive">Inactive</option></select></label><label>Description<input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label></div><div className="inline-actions"><button className="action-button primary" disabled={!partnerId} onClick={() => void save()}>{editing ? 'Update Product' : 'Add Product'}</button>{editing ? <button onClick={() => { setEditing(null); setForm(blank); }}>Cancel</button> : null}</div></section><div className="ops-table products-table"><div className="ops-head"><span>Product</span><span>Category</span><span>Price</span><span>Stock</span><span>Status</span><span>Actions</span></div>{rows.map((row) => <div className="ops-row" key={row.product_id}><strong>{row.name}</strong><span>{row.category}</span><span>{formatMoney(Number(row.unit_price || 0), '₹')}</span><span>{row.stock_quantity}</span><span>{row.status}</span><div className="inline-actions"><button onClick={() => { setEditing(row.product_id); setForm({ name: row.name, category: row.category, unit_price: row.unit_price, sku: row.sku || '', stock_quantity: String(row.stock_quantity), min_order_quantity: String(row.min_order_quantity), status: row.status, description: row.description || '' }); }}>Edit</button><button className="danger" onClick={() => void remove(row.product_id)}>Delete</button></div></div>)}</div></section>;
+  const { member } = useMember();
+  const canReview = Boolean(member && APPROVERS.includes(member.role));
+  const [rows, setRows] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [filter, setFilter] = useState<Filter>('pending');
+  const [partner, setPartner] = useState('');
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState<Product | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true); setError('');
+    try { setRows((await call<{ products: Product[] }>()).products || []); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Unable to load products.'); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const pendingCount = useMemo(() => rows.filter((r) => r.approval === 'pending').length, [rows]);
+  const partners = useMemo(() => [...new Map(rows.map((r) => [r.vendor_id, r.vendor_name])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [rows]);
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return rows
+      .filter((r) => (filter === 'all' || r.approval === filter) && (!partner || r.vendor_id === partner))
+      .filter((r) => !q || [r.title, r.vendor_name, ...r.categories, ...r.variants.map((v) => v.sku || '')].some((v) => v?.toLowerCase().includes(q)))
+      // Oldest pending first, so the queue is worked in order; everything else newest first.
+      .sort((a, b) => (filter === 'pending' ? a.updated_at.localeCompare(b.updated_at) : b.updated_at.localeCompare(a.updated_at)));
+  }, [rows, filter, partner, query]);
+
+  const reviewed = (p: Product, approval: Approval, note: string) => {
+    setRows((list) => list.map((r) => (r.product_id === p.product_id ? { ...r, approval, review_note: note, updated_at: new Date().toISOString() } : r)));
+    setOpen(null);
+    setMessage(approval === 'approved' ? `${p.title} is approved and live on the marketplace.` : `${p.title} was rejected. ${p.vendor_name} can see your note in the partner dashboard.`);
+  };
+
+  return (
+    <section className="page-stack">
+      <div className="hero-row compact-hero">
+        <div>
+          <h1>Products</h1>
+          <p>Marketplace products from partners. New and edited products wait here for approval before they go live.</p>
+        </div>
+        <div className="inline-actions">
+          <button onClick={() => void load()} disabled={loading}><RefreshCcw size={15} /> Refresh</button>
+          <a className="partner-console-link" href={PARTNER_CONSOLE_URL} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Partner console</a>
+        </div>
+      </div>
+
+      {message ? <div className="action-notice good">{message}</div> : null}
+      {error ? <div className="action-notice bad">{error}</div> : null}
+
+      <div className="contracts-toolbar">
+        <div className="segmented-filter">
+          {(['pending', 'approved', 'rejected', 'all'] as Filter[]).map((f) => (
+            <button key={f} className={filter === f ? 'active' : ''} onClick={() => setFilter(f)}>
+              {f === 'all' ? 'All' : LABEL[f]}{f === 'pending' && pendingCount ? <span className="count-badge">{pendingCount}</span> : null}
+            </button>
+          ))}
+        </div>
+        <div className="form-grid-compact products-filters">
+          <label><span><Search size={13} /> Search</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Product, partner, category or SKU" /></label>
+          <label>Partner<select value={partner} onChange={(e) => setPartner(e.target.value)}><option value="">All partners</option>{partners.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+        </div>
+      </div>
+
+      <div className="ops-table review-products-table">
+        <div className="ops-head"><span>Product</span><span>Partner</span><span>Price</span><span>Stock</span><span>Status</span><span>Updated</span><span /></div>
+        {loading && !rows.length ? <div className="empty-state">Loading products…</div> : null}
+        {!loading && !shown.length && !error ? <div className="empty-state">{filter === 'pending' ? 'Nothing waiting for review.' : 'No products here.'}</div> : null}
+        {shown.map((p) => (
+          <div className="ops-row clickable" key={p.product_id} onClick={() => setOpen(p)}>
+            <div className="product-cell">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {p.thumbnail || p.gallery[0] ? <img src={p.thumbnail || p.gallery[0]} alt="" /> : <span className="thumb-empty" />}
+              <div><strong>{p.title}</strong><small>{p.categories.join(', ') || 'No category'}{p.variants.length > 1 ? ` · ${p.variants.length} variants` : ''}</small></div>
+            </div>
+            <span>{p.vendor_name}</span>
+            <span>{rupees(p.price_inr)}</span>
+            <span>{p.stock}</span>
+            <span className={`status-pill ${TONE[p.approval]}`}>{LABEL[p.approval]}</span>
+            <span>{when(p.updated_at)}</span>
+            <span><button className="row-link" onClick={(e) => { e.stopPropagation(); setOpen(p); }}>{p.approval === 'pending' && canReview ? 'Review' : 'View'}</button></span>
+          </div>
+        ))}
+      </div>
+
+      {open ? <ReviewDrawer product={open} canReview={canReview} onClose={() => setOpen(null)} onReviewed={reviewed} /> : null}
+    </section>
+  );
+}
+
+function ReviewDrawer({ product: p, canReview, onClose, onReviewed }: { product: Product; canReview: boolean; onClose: () => void; onReviewed: (p: Product, approval: Approval, note: string) => void }) {
+  const [note, setNote] = useState(p.approval === 'rejected' ? p.review_note : '');
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const images = [...new Set([p.thumbnail, ...p.gallery].filter(Boolean) as string[])];
+  const specs = Object.entries(p.specifications || {}).filter(([, v]) => specText(v).trim());
+
+  const review = async (approval: 'approved' | 'rejected') => {
+    if (approval === 'rejected' && note.trim().length < 3) return setError('Add a note telling the partner what to fix.');
+    if (approval === 'approved' && !window.confirm(`Approve "${p.title}"? It goes live on the marketplace straight away.`)) return;
+    setBusy(approval); setError('');
+    try { await call({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'review', product_id: p.product_id, approval, review_note: note.trim() }) }); onReviewed(p, approval, note.trim()); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Unable to save the review.'); }
+    finally { setBusy(''); }
+  };
+
+  return (
+    <Drawer title={p.title} subtitle={<>{p.vendor_name} · <span className={`status-pill ${TONE[p.approval]}`}>{LABEL[p.approval]}</span></>} onClose={onClose} width={820}>
+      <div className="contract-drawer">
+        {error ? <div className="action-notice bad">{error}</div> : null}
+        {canReview ? (
+          <section className="contract-section sign-box">
+            <h3>{p.approval === 'pending' ? 'Review this product' : 'Change the decision'}</h3>
+            <label className="review-note">Note to partner{p.approval !== 'approved' ? ' (required to reject)' : ''}<textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Add a clear front photo and the warranty period" /></label>
+            <div className="inline-actions">
+              {p.approval !== 'approved' ? <button className="action-button primary compact" disabled={!!busy} onClick={() => void review('approved')}><CheckCircle2 size={15} /> {busy === 'approved' ? 'Approving…' : 'Approve & publish'}</button> : null}
+              {p.approval !== 'rejected' ? <button className="danger" disabled={!!busy} onClick={() => void review('rejected')}><XCircle size={15} /> {busy === 'rejected' ? 'Rejecting…' : p.approval === 'approved' ? 'Unlist (reject)' : 'Reject'}</button> : null}
+            </div>
+          </section>
+        ) : <p className="muted-note">Only owners, admins and operations can approve products.</p>}
+        {p.approval === 'rejected' && p.review_note ? <div className="action-notice bad">Rejection note: {p.review_note}</div> : null}
+
+        <section className="contract-section">
+          <h3>Photos</h3>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {images.length ? <div className="review-gallery">{images.map((src) => <a key={src} href={src} target="_blank" rel="noreferrer"><img src={src} alt="" /></a>)}</div> : <p className="muted-note">No photos.</p>}
+        </section>
+
+        <section className="contract-section">
+          <h3>Details</h3>
+          <dl className="review-facts">
+            <dt>Price</dt><dd>{rupees(p.price_inr)}</dd>
+            <dt>Stock</dt><dd>{p.stock}</dd>
+            <dt>Categories</dt><dd>{p.categories.join(', ') || '–'}</dd>
+            <dt>Type</dt><dd>{p.kind || 'product'}</dd>
+            <dt>Last updated</dt><dd>{when(p.updated_at)}</dd>
+          </dl>
+          {p.description ? <p className="review-description">{p.description}</p> : <p className="muted-note">No description.</p>}
+        </section>
+
+        {specs.length ? (
+          <section className="contract-section">
+            <h3>Specifications</h3>
+            <dl className="review-facts">{specs.map(([k, v]) => <Fragment key={k}><dt>{k.replace(/_/g, ' ')}</dt><dd>{specText(v)}</dd></Fragment>)}</dl>
+          </section>
+        ) : null}
+
+        {p.variants.length > 1 ? (
+          <section className="contract-section">
+            <h3>Variants</h3>
+            <div className="ops-table review-variants">
+              <div className="ops-head"><span>Variant</span><span>SKU</span><span>Price</span><span>Stock</span></div>
+              {p.variants.map((v) => <div className="ops-row" key={v.id}><span>{Object.values(v.options || {}).join(' / ') || v.title || '–'}</span><span className="mono">{v.sku || '–'}</span><span>{rupees(v.price_inr)}</span><span>{v.stock}</span></div>)}
+            </div>
+          </section>
+        ) : null}
+      </div>
+    </Drawer>
+  );
 }
