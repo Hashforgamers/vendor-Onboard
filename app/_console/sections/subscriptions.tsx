@@ -4,7 +4,7 @@ import { Pager, Pagination, useDebounced, useMember } from '../ui';
 
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCcw } from 'lucide-react';
-import { PlanModel, SubscriptionRow, apiRequest, todayIso, dateInputValue, addDaysIso, classNames, statusTone } from '../lib';
+import { PlanModel, SubscriptionRow, apiRequest, cafeLabel, registeredName, todayIso, dateInputValue, addDaysIso, classNames, statusTone } from '../lib';
 
 export default function SubscriptionsPage() {
   const canManage = useMember().can('money.write');
@@ -109,14 +109,14 @@ export default function SubscriptionsPage() {
           const period = periodByVendor[row.vendor_id] || { start: todayIso(), end: addDaysIso(30), amount: '' };
           return (
           <div className="ops-row" key={row.id}>
-            <div><strong>{row.cafe_name}</strong><small className="source-note">#{row.vendor_id} · {row.owner_name || 'No owner'}</small></div><span>{row.package?.name || row.package?.code || '-'}{row.set_by_super_admin ? <small className="source-note">Super admin</small> : null}</span><span><b className={classNames('status-pill', row.is_active ? 'good' : statusTone(row.status))}>{row.is_active ? 'active now' : row.status}</b></span><span>{dateInputValue(row.period_end) || '-'}</span>
+            <div><strong>{cafeLabel(row)}</strong><small className="source-note">#{row.vendor_id}{registeredName(row) ? ` · ${registeredName(row)}` : ''} · {row.owner_name || 'No owner'}</small></div><span>{row.package?.name || row.package?.code || '-'}{row.set_by_super_admin ? <small className="source-note">Super admin</small> : null}</span><span><b className={classNames('status-pill', row.is_active ? 'good' : statusTone(row.status))}>{row.is_active ? 'active now' : row.status}</b></span><span>{dateInputValue(row.period_end) || '-'}</span>
             {canManage ? <button aria-expanded={editingId === row.vendor_id} onClick={() => setEditingId(editingId === row.vendor_id ? null : row.vendor_id)}>Manage</button> : <span />}
-            {canManage && editingId === row.vendor_id && <div className="subscription-editor"><h3>Manage {row.cafe_name}</h3><label>Plan
+            {canManage && editingId === row.vendor_id && <div className="subscription-editor"><h3>Manage {cafeLabel(row)}</h3><label>Plan
             <select value={planByVendor[row.vendor_id] || ''} onChange={(e) => setPlanByVendor((prev) => ({ ...prev, [row.vendor_id]: e.target.value }))}><option value="">Choose plan</option>{plans.filter((plan) => plan.enabled).map((plan) => <option key={plan.code} value={plan.code}>{plan.name}</option>)}</select></label>
             <div className="subscription-period-controls">
-              <label>Starts<input type="date" aria-label={`Plan start for ${row.cafe_name}`} value={period.start} onChange={(e) => setPeriodByVendor((prev) => ({ ...prev, [row.vendor_id]: { ...period, start: e.target.value } }))} /></label>
-              <label>Ends<input type="date" aria-label={`Plan end for ${row.cafe_name}`} min={period.start || undefined} value={period.end} onChange={(e) => setPeriodByVendor((prev) => ({ ...prev, [row.vendor_id]: { ...period, end: e.target.value } }))} /></label>
-              <label>Amount (INR)<input type="number" min="0" aria-label={`Plan amount for ${row.cafe_name}`} value={period.amount} placeholder="0" onChange={(e) => setPeriodByVendor((prev) => ({ ...prev, [row.vendor_id]: { ...period, amount: e.target.value } }))} /></label>
+              <label>Starts<input type="date" aria-label={`Plan start for ${cafeLabel(row)}`} value={period.start} onChange={(e) => setPeriodByVendor((prev) => ({ ...prev, [row.vendor_id]: { ...period, start: e.target.value } }))} /></label>
+              <label>Ends<input type="date" aria-label={`Plan end for ${cafeLabel(row)}`} min={period.start || undefined} value={period.end} onChange={(e) => setPeriodByVendor((prev) => ({ ...prev, [row.vendor_id]: { ...period, end: e.target.value } }))} /></label>
+              <label>Amount (INR)<input type="number" min="0" aria-label={`Plan amount for ${cafeLabel(row)}`} value={period.amount} placeholder="0" onChange={(e) => setPeriodByVendor((prev) => ({ ...prev, [row.vendor_id]: { ...period, amount: e.target.value } }))} /></label>
               <button disabled={loading || saving || !planByVendor[row.vendor_id] || !period.start || !period.end} onClick={() => void changePlan(row.vendor_id)}>{saving ? 'Saving…' : 'Apply plan'}</button>
               <button disabled={loading || saving} onClick={() => void changePlan(row.vendor_id, true)}>Restore default</button>
             </div></div>}

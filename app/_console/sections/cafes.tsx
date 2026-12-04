@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, Plus, RefreshCcw, HeartHandshake } from 'lucide-react';
-import { VendorRow, apiRequest, cityForVendor, formatMoney, statusTone, todayIso } from '../lib';
+import { VendorRow, apiRequest, cafeLabel, cityForVendor, registeredName, formatMoney, statusTone, todayIso } from '../lib';
 import type { SectionProps } from '../shell';
 import { EmptyState, Notice, PageHeader, Pager, Pagination, Pill, SearchField, Segmented, SkeletonRows, errorText, formatDate, initials, useDebounced, useMember } from '../ui';
 import VendorDetailModal from './cafe-drawer';
@@ -85,8 +85,8 @@ export default function CafesSection({ openVendorId, tab, navigate }: SectionPro
         all.push(...(data.vendors || []));
         if (p >= data.pagination.total_pages) break;
       }
-      const lines = [['Cafe ID', 'Cafe', 'Owner', 'Email', 'Phone', 'City', 'Status', 'Live in app', 'Documents verified', 'Plan', 'Registered'],
-        ...all.map((v) => [v.vendor_id, v.cafe_name, v.owner_name, v.email || '', v.phone || '', cityForVendor(v), v.status, v.live_in_app ? 'yes' : (v.hidden_reason || 'no'),
+      const lines = [['Cafe ID', 'Display name', 'Registered name', 'Owner', 'Email', 'Phone', 'City', 'Status', 'Live in app', 'Documents verified', 'Plan', 'Registered'],
+        ...all.map((v) => [v.vendor_id, v.display_name?.trim() || '', v.cafe_name, v.owner_name, v.email || '', v.phone || '', cityForVendor(v), v.status, v.live_in_app ? 'yes' : (v.hidden_reason || 'no'),
           `${v.documents?.verified || 0}/${REQUIRED_DOCUMENTS}`, v.subscription?.package?.name || '', v.created_at || ''])];
       const csv = lines.map((line) => line.map((value) => {
         let text = String(value ?? '');
@@ -161,8 +161,8 @@ export default function CafesSection({ openVendorId, tab, navigate }: SectionPro
             return (
               <button type="button" className="cx-tr cols-cafes" key={cafe.vendor_id} onClick={() => setSelected(cafe)}>
                 <span className="cx-cell-main with-avatar">
-                  <i className="cx-avatar square">{initials(cafe.cafe_name)}</i>
-                  <span><strong>{cafe.cafe_name}</strong><small>#{cafe.vendor_id} · {cityForVendor(cafe)}</small></span>
+                  <i className="cx-avatar square">{initials(cafeLabel(cafe))}</i>
+                  <span><strong>{cafeLabel(cafe)}</strong><small>#{cafe.vendor_id}{registeredName(cafe) ? ` · Registered as ${registeredName(cafe)}` : ''} · {cityForVendor(cafe)}</small></span>
                 </span>
                 <span className="cx-cell-main"><strong>{cafe.owner_name || '—'}</strong><small>{cafe.phone || cafe.email || 'No contact'}</small></span>
                 <span className="cx-cell-main">

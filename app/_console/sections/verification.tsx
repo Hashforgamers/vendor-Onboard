@@ -5,10 +5,10 @@ import { Check, Download, ExternalLink, FileQuestion, FileText, HeartHandshake, 
 import type { SectionProps } from '../shell';
 import { Notice, PageHeader, Pager, Pagination, Pill, SearchField, Segmented, errorText, formatDate, relativeTime, useDebounced, useMember } from '../ui';
 import VendorDetailModal from './cafe-drawer';
-import { VendorDetail, VendorDocument, VendorRow, apiRequest, classNames, statusTone } from '../lib';
+import { VendorDetail, VendorDocument, VendorRow, apiRequest, cafeLabel, classNames, registeredName, statusTone } from '../lib';
 
 type QueueRow = {
-  vendor_id: number; cafe_name: string; owner_name: string; status: string; created_at?: string;
+  vendor_id: number; cafe_name: string; display_name?: string | null; owner_name: string; status: string; created_at?: string;
   documents_total: number; documents_verified: number; documents_to_review: number; documents_rejected: number;
   oldest_upload?: string | null; last_upload?: string | null;
   followup_id?: number | null; followup_due_at?: string | null; followup_reminders?: number | null;
@@ -174,13 +174,14 @@ export default function VerificationSection({ openVendorId, tab, navigate }: Sec
   // "approve all & activate" used to mark unopened files verified.)
   const activate = () => {
     if (!activeId || !detail || verifiedCount < REQUIRED_DOCUMENTS.length) return;
-    if (!window.confirm(`Activate ${detail.cafe_name}? It shows in the Hash app once it also has an active plan.`)) return;
-    void run(`${detail.cafe_name} is active.`, async () => {
+    const name = cafeLabel(detail);
+    if (!window.confirm(`Activate ${name}? It shows in the Hash app once it also has an active plan.`)) return;
+    void run(`${name} is active.`, async () => {
       await apiRequest(`admin/vendors/${activeId}/status`, json({ status: 'active', changed_by: 'super_admin_dashboard' }));
     });
   };
   const rejectApplication = () => {
-    if (!activeId || !detail || !window.confirm(`Reject ${detail.cafe_name}'s application? The cafe stays out of the app.`)) return;
+    if (!activeId || !detail || !window.confirm(`Reject ${cafeLabel(detail)}'s application? The cafe stays out of the app.`)) return;
     void run('Application rejected.', () => apiRequest(`admin/vendors/${activeId}/status`, json({ status: 'rejected', changed_by: 'super_admin_dashboard' })), () => setMoreOpen(false));
   };
   const requestInfo = () => activeId && run('Information request emailed. A follow-up was opened.',
@@ -212,7 +213,7 @@ export default function VerificationSection({ openVendorId, tab, navigate }: Sec
           <div className="vx-queue-list" aria-label="Cafes waiting for review">
             {queue === null ? Array.from({ length: 6 }).map((_, i) => <div key={i} className="vx-queue-item"><span className="cx-skeleton" /></div>) : queue.map((row) => (
               <button key={row.vendor_id} type="button" className={classNames('vx-queue-item', row.vendor_id === activeId && 'active')} onClick={() => select(row.vendor_id)}>
-                <span className="vx-queue-main"><strong>{row.cafe_name}</strong><small>#{row.vendor_id} · {row.owner_name || 'Owner not set'}</small></span>
+                <span className="vx-queue-main"><strong>{cafeLabel(row)}</strong><small>#{row.vendor_id}{registeredName(row) ? ` · ${registeredName(row)}` : ''} · {row.owner_name || 'Owner not set'}</small></span>
                 <span className="vx-queue-meta">
                   <em className={classNames('vx-count', row.documents_rejected ? 'bad' : row.documents_to_review ? 'warn' : '')}>{row.documents_verified}/{REQUIRED_DOCUMENTS.length}</em>
                   <small>{relativeTime(row.oldest_upload || row.last_upload)}</small>
@@ -235,8 +236,8 @@ export default function VerificationSection({ openVendorId, tab, navigate }: Sec
           {!activeId ? <div className="vx-preview-empty tall"><ShieldCheck size={30} /><strong>All caught up</strong></div> : <>
             <header className="vx-head">
               <div className="vx-head-main">
-                <h2>{detail?.cafe_name || queueRow?.cafe_name || `Cafe #${activeId}`}</h2>
-                <small>#{activeId} · {detail?.owner_name || queueRow?.owner_name || '—'}{phone ? ` · ${phone}` : ''}{email ? ` · ${email}` : ''}</small>
+                <h2>{cafeLabel(detail || queueRow, `Cafe #${activeId}`)}</h2>
+                <small>#{activeId} · {registeredName(detail || queueRow) ? `Registered as ${registeredName(detail || queueRow)} · ` : ''}{detail?.owner_name || queueRow?.owner_name || '—'}{phone ? ` · ${phone}` : ''}{email ? ` · ${email}` : ''}</small>
               </div>
               <Pill tone={statusTone(detail?.status || queueRow?.status || 'pending')}>{(detail?.status || queueRow?.status || 'pending').replaceAll('_', ' ')}</Pill>
               <div className="vx-head-actions">
@@ -309,7 +310,7 @@ export default function VerificationSection({ openVendorId, tab, navigate }: Sec
           </>}
         </section>
       </div>
-      {showProfile && detail ? <VendorDetailModal vendor={{ vendor_id: detail.vendor_id, cafe_name: detail.cafe_name, owner_name: detail.owner_name, status: detail.status } as VendorRow} navigate={navigate} onClose={() => setShowProfile(false)} onChanged={() => { if (activeId) void loadDetail(activeId, true); void loadQueue(); }} /> : null}
+      {showProfile && detail ? <VendorDetailModal vendor={{ vendor_id: detail.vendor_id, cafe_name: detail.cafe_name, display_name: detail.display_name, owner_name: detail.owner_name, status: detail.status } as VendorRow} navigate={navigate} onClose={() => setShowProfile(false)} onChanged={() => { if (activeId) void loadDetail(activeId, true); void loadQueue(); }} /> : null}
     </div>
   );
 }

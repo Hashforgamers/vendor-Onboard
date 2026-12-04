@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { AlarmClock, ArrowRight, BadgeCheck, Check, ClipboardCheck, FileWarning, MailCheck, Plus, RefreshCcw, Sparkles, Store, UserRound } from 'lucide-react';
-import { apiRequest, classNames, statusTone } from '../lib';
+import { apiRequest, cafeLabel, classNames, registeredName, statusTone } from '../lib';
 import type { SectionProps } from '../shell';
 import { EmptyState, Notice, Pill, StatCard, errorText, formatDate, relativeTime, useMember } from '../ui';
 
@@ -12,11 +12,11 @@ type Summary = {
   followups: { open: number; overdue: number; due_today: number; done_7d: number };
   leads: { open: number; new_7d: number; submitted: number };
   emails: { sent_7d: number; failed_7d: number };
-  recent_cafes: Array<{ vendor_id: number; cafe_name: string; owner_name: string; created_at: string; status: string; documents_total: number; documents_verified: number }>;
+  recent_cafes: Array<{ vendor_id: number; cafe_name: string; display_name?: string | null; owner_name: string; created_at: string; status: string; documents_total: number; documents_verified: number }>;
   generated_at: string;
 };
-type Followup = { id: number; title: string; kind: string; due_at: string; cafe_name?: string | null; vendor_id?: number | null; channel: string };
-type QueueRow = { vendor_id: number; cafe_name: string; owner_name: string; documents_to_review: number; documents_total: number; documents_verified: number; oldest_upload?: string | null };
+type Followup = { id: number; title: string; kind: string; due_at: string; cafe_name?: string | null; display_name?: string | null; vendor_id?: number | null; channel: string };
+type QueueRow = { vendor_id: number; cafe_name: string; display_name?: string | null; owner_name: string; documents_to_review: number; documents_total: number; documents_verified: number; oldest_upload?: string | null };
 
 function greeting() {
   const hour = Number(new Intl.DateTimeFormat('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date()));
@@ -112,7 +112,7 @@ export default function OverviewSection({ navigate }: SectionProps) {
                   <li key={f.id}>
                     <div>
                       <strong>{f.title}</strong>
-                      <small>{f.cafe_name ? <button className="cx-inline-link" onClick={() => f.vendor_id && navigate('cafes', { vendorId: f.vendor_id })}>{f.cafe_name}</button> : 'No cafe'} · {f.kind} · {f.channel}</small>
+                      <small>{f.cafe_name ? <button className="cx-inline-link" onClick={() => f.vendor_id && navigate('cafes', { vendorId: f.vendor_id })}>{cafeLabel(f)}</button> : 'No cafe'} · {f.kind} · {f.channel}</small>
                     </div>
                     <Pill tone={overdue ? 'bad' : 'warn'}>{overdue ? `Overdue ${relativeTime(f.due_at).replace('ago', '').trim()}` : `Due ${relativeTime(f.due_at)}`}</Pill>
                     {can('cafes.write') ? <button className="cx-icon-button" title="Mark done" aria-label={`Mark ${f.title} done`} onClick={() => void complete(f.id)}><Check size={15} /></button> : null}
@@ -132,7 +132,7 @@ export default function OverviewSection({ navigate }: SectionProps) {
             <ul className="cx-list">
               {queue.map((row) => (
                 <li key={row.vendor_id}>
-                  <div><strong>{row.cafe_name}</strong><small>{row.owner_name || 'Owner not set'} · uploaded {relativeTime(row.oldest_upload)}</small></div>
+                  <div><strong>{cafeLabel(row)}</strong><small>{registeredName(row) ? `${registeredName(row)} · ` : ''}{row.owner_name || 'Owner not set'} · uploaded {relativeTime(row.oldest_upload)}</small></div>
                   <Pill tone="warn">{row.documents_to_review} to review</Pill>
                   <button className="cx-button small" onClick={() => navigate('approval', { vendorId: row.vendor_id })}>Review</button>
                 </li>
@@ -152,7 +152,7 @@ export default function OverviewSection({ navigate }: SectionProps) {
             <div className="cx-tr head cols-recent"><span>Cafe</span><span>Registered</span><span>Documents</span><span>Status</span></div>
             {(s?.recent_cafes || []).map((cafe) => (
               <button type="button" className="cx-tr cols-recent" key={cafe.vendor_id} onClick={() => navigate('cafes', { vendorId: cafe.vendor_id })}>
-                <span className="cx-cell-main"><strong>{cafe.cafe_name}</strong><small>#{cafe.vendor_id} · {cafe.owner_name || '—'}</small></span>
+                <span className="cx-cell-main"><strong>{cafeLabel(cafe)}</strong><small>#{cafe.vendor_id}{registeredName(cafe) ? ` · ${registeredName(cafe)}` : ''} · {cafe.owner_name || '—'}</small></span>
                 <span>{formatDate(cafe.created_at)}</span>
                 <span className="cx-progress-cell"><b><i style={{ width: `${cafe.documents_total ? (cafe.documents_verified / cafe.documents_total) * 100 : 0}%` }} /></b>{cafe.documents_verified}/{cafe.documents_total}</span>
                 <span><Pill tone={statusTone(cafe.status)}>{cafe.status.replaceAll('_', ' ')}</Pill></span>

@@ -26,6 +26,8 @@ export type VendorRow = {
   hidden_reason?: string | null;
   vendor_id: number;
   cafe_name: string;
+  /** Name the cafe set in its own dashboard (Settings); null when unset. */
+  display_name?: string | null;
   owner_name: string;
   account_id?: number | null;
   status: string;
@@ -72,6 +74,7 @@ export type VendorDocument = {
 export type VendorDetail = {
   vendor_id: number;
   cafe_name: string;
+  display_name?: string | null;
   owner_name: string;
   description?: string;
   status: string;
@@ -165,6 +168,7 @@ export type SubscriptionRow = {
   id: number;
   vendor_id: number;
   cafe_name: string;
+  display_name?: string | null;
   owner_name: string;
   status: string;
   is_active?: boolean;
@@ -242,6 +246,20 @@ export function to12h(time24: string) {
   const period = hour >= 12 ? 'PM' : 'AM';
   const h12 = hour % 12 === 0 ? 12 : hour % 12;
   return `${String(h12).padStart(2, '0')}:${rawMinute || '00'} ${period}`;
+}
+
+type CafeNames = { cafe_name?: string | null; display_name?: string | null; vendor_id?: number | null };
+
+/** The name people know the cafe by: its display name, else the registered name. */
+export function cafeLabel(cafe: CafeNames | null | undefined, fallback = '') {
+  return cafe?.display_name?.trim() || cafe?.cafe_name?.trim() || fallback || (cafe?.vendor_id ? `Cafe #${cafe.vendor_id}` : '');
+}
+
+/** The registered name, only when the cafe shows a different display name. */
+export function registeredName(cafe: CafeNames | null | undefined) {
+  const display = cafe?.display_name?.trim();
+  const registered = cafe?.cafe_name?.trim();
+  return display && registered && display.toLowerCase() !== registered.toLowerCase() ? registered : '';
 }
 
 export function classNames(...items: Array<string | false | null | undefined>) {
