@@ -4,12 +4,12 @@ import { SESSION_COOKIE, memberForSession } from "../../../lib/backend";
 export const dynamic = "force-dynamic";
 
 // Server-side bridge to the marketplace backend for partner contracts and Hash team profiles.
-// Paths: contracts, contracts/<id>/document, team. The internal key never reaches the browser.
+// Paths: contracts, contracts/<id>/document, team, products (review queue). The internal key never reaches the browser.
 const SETUP = "Setup needed: set MEDUSA_BACKEND_URL and MEDUSA_INTERNAL_API_KEY in this deployment, then redeploy.";
 const WRITERS = ["owner", "admin", "operations"];
 
 function target(path: string[]) {
-  const ok = (path.length === 1 && ["contracts", "team"].includes(path[0])) || (path.length === 3 && path[0] === "contracts" && /^hct_[\w-]{10,80}$/.test(path[1]) && path[2] === "document");
+  const ok = (path.length === 1 && ["contracts", "team", "products"].includes(path[0])) || (path.length === 3 && path[0] === "contracts" && /^hct_[\w-]{10,80}$/.test(path[1]) && path[2] === "document");
   return ok ? path.join("/") : null;
 }
 

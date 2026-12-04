@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Copy, FileSignature, FileText, Mail, Plus, RefreshCcw, Send, Trash2, UserPlus } from 'lucide-react';
+import { CheckCircle2, Copy, FileSignature, FileText, Mail, Plus, RefreshCcw, Send, Store, Trash2, UserPlus } from 'lucide-react';
 import { Drawer, useMember } from './ui';
 
 // Partner contracts (draft -> follow-ups -> agreed -> Hash e-signs -> partner e-signs) and Hash team profiles.
@@ -24,7 +24,8 @@ export const blankDetails = (): ContractDetails => ({
 export type TeamMember = { id: string; name: string; title: string; email: string; phone: string; is_signatory: boolean; active: boolean };
 type Signature = { name: string; title?: string; email: string; at: string; ip?: string | null };
 type FollowUp = { id: string; at: string; by: string; note: string; channel: string; next_at?: string | null };
-type ContractEvent = { type: string; by: string; at: string; to?: string[]; cc?: string[] };
+type ContractEvent = { type: string; by: string; at: string; to?: string[]; cc?: string[]; error?: string };
+type OnboardResult = { contract: Contract; vendor_id: string; email: string; portal_url: string; mail: { to: string[]; error?: string }; temporary_password?: string };
 export type Contract = {
   id: string; reference: string; vendor_id: string | null; vendor_name?: string | null; status: 'draft' | 'sent' | 'negotiating' | 'agreed' | 'awaiting_partner' | 'signed' | 'cancelled';
   details: ContractDetails; stakeholder_ids: string[]; stakeholders: Array<{ id: string; name: string; email: string }>;
@@ -77,7 +78,7 @@ async function openDocument(id: string, variant: 'draft' | 'final') {
 
 /* ---------------- Contracts list ---------------- */
 
-export function ContractsPanel({ partners, prefill, onPrefillUsed, canWrite }: { partners: PartnerOption[]; prefill: PartnerOption | null; onPrefillUsed: () => void; canWrite: boolean }) {
+export function ContractsPanel({ partners, prefill, onPrefillUsed, canWrite, onPartnersChanged }: { partners: PartnerOption[]; prefill: PartnerOption | null; onPrefillUsed: () => void; canWrite: boolean; onPartnersChanged?: () => void }) {
   const [rows, setRows] = useState<Contract[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [mailReady, setMailReady] = useState(true);
@@ -134,7 +135,7 @@ export function ContractsPanel({ partners, prefill, onPrefillUsed, canWrite }: {
           </div>
         ))}
       </div>
-      {open ? <ContractDrawer key={open.contract?.id || 'new'} contract={open.contract} seed={open.seed} partners={partners} team={team} mailReady={mailReady} canWrite={canWrite} onClose={() => setOpen(null)} onSaved={upsert} onTeamAdded={(m) => setTeam((list) => [...list.filter((t) => t.id !== m.id), m])} /> : null}
+      {open ? <ContractDrawer key={open.contract?.id || 'new'} contract={open.contract} seed={open.seed} partners={partners} team={team} mailReady={mailReady} canWrite={canWrite} onClose={() => setOpen(null)} onSaved={upsert} onTeamAdded={(m) => setTeam((list) => [...list.filter((t) => t.id !== m.id), m])} onPartnersChanged={onPartnersChanged} /> : null}
     </section>
   );
 }
@@ -167,10 +168,11 @@ const FIELD_GROUPS: Array<{ title: string; fields: Array<{ key: keyof ContractDe
   ] },
 ];
 
-function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, onClose, onSaved, onTeamAdded }: {
+function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, onClose, onSaved, onTeamAdded, onPartnersChanged }: {
   contract: Contract | null; seed?: { details: ContractDetails; vendor_id: string | null }; partners: PartnerOption[]; team: TeamMember[]; mailReady: boolean; canWrite: boolean;
-  onClose: () => void; onSaved: (c: Contract) => void; onTeamAdded: (m: TeamMember) => void;
+  onClose: () => void; onSaved: (c: Contract) => void; onTeamAdded: (m: TeamMember) => void; onPartnersChanged?: () => void;
 }) {
+  const [login, setLogin] = useState<OnboardResult | null>(null);
   const { member } = useMember();
   const [quick, setQuick] = useState({ name: member?.name || '', title: '', email: member?.email || '' });
   const [details, setDetails] = useState<ContractDetails>({ ...blankDetails(), ...(contract?.details || seed?.details || {}) });
@@ -294,6 +296,28 @@ function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, o
                 ) : null}
               </section>
             ) : null}
+            {contract.status === 'signed' ? (
+              <section className="contract-section onboard-box">
+                <h3><Store size={16} /> Marketplace account</h3>
+                {contract.vendor_id ? (
+                  <p className="muted-note">On the marketplace as <strong>{partners.find((p) => p.id === contract.vendor_id)?.name || details.trading_name}</strong>{contract.events.some((e) => e.type === 'login_emailed') ? `. Sign-in details were emailed to ${details.contact_email}.` : '.'}</p>
+                ) : (
+                  <>
+                    <p className="muted-note">{contract.events.some((e) => e.type === 'onboarding_failed') ? 'Automatic onboarding did not finish. ' : ''}Create the partner&apos;s marketplace login from this contract ({details.trading_name}, {details.commission_pct}% commission) and email them their sign-in details and dashboard link.</p>
+                    {canWrite ? <div className="inline-actions"><button className="action-button primary compact" disabled={!!busy} onClick={() => void run('onboard', async () => {
+                      if (!window.confirm(`Create a marketplace login for ${details.trading_name} and email it to ${details.contact_email}?`)) return;
+                      const d = await post<{ result: OnboardResult }>('contracts', { action: 'onboard', id: contract.id });
+                      onSaved(d.result.contract); setLogin(d.result); onPartnersChanged?.();
+                      setNotice(d.result.mail.error ? `${details.trading_name} is on the marketplace, but the login email failed (${d.result.mail.error}). Share the details below yourself.` : `${details.trading_name} is on the marketplace. Sign-in details were emailed to ${d.result.mail.to.join(', ')}.`);
+                    })}><Store size={15} /> {busy === 'onboard' ? 'Onboarding…' : 'Onboard & email login'}</button></div> : null}
+                  </>
+                )}
+                {login?.temporary_password ? (() => {
+                  const text = `Hash partner dashboard: ${login.portal_url}\nEmail: ${login.email}\nTemporary password: ${login.temporary_password}\nYou will be asked to set a new password at first sign-in.`;
+                  return <div className="action-notice partner-credentials"><strong>Copy these now; the password is not shown again.</strong><pre>{text}</pre><button onClick={() => void navigator.clipboard.writeText(text).then(() => setNotice('Sign-in details copied.'))}><Copy size={14} /> Copy sign-in details</button></div>;
+                })() : null}
+              </section>
+            ) : null}
             <section className="contract-section">
               <h3>Follow-ups</h3>
               {canWrite && !['signed', 'cancelled'].includes(contract.status) ? (
@@ -306,7 +330,7 @@ function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, o
               ) : null}
               <ol className="timeline">
                 {[...contract.follow_ups].reverse().map((f) => <li key={f.id}><b>{f.channel}</b> · {f.note}<small>{fmt(f.at, true)} · {f.by}{f.next_at ? ` · next ${fmt(f.next_at)}` : ''}</small></li>)}
-                {[...contract.events].reverse().filter((e) => e.type !== 'updated').map((e, i) => <li key={`${e.type}-${i}`} className="event"><b>{EVENT_LABEL[e.type] || e.type.replace(/_/g, ' ')}</b>{e.to ? ` · to ${e.to.join(', ')}` : ''}{e.cc?.length ? ` · CC ${e.cc.join(', ')}` : ''}<small>{fmt(e.at, true)} · {e.by}</small></li>)}
+                {[...contract.events].reverse().filter((e) => e.type !== 'updated').map((e, i) => <li key={`${e.type}-${i}`} className="event"><b>{EVENT_LABEL[e.type] || e.type.replace(/_/g, ' ')}</b>{e.to ? ` · to ${e.to.join(', ')}` : ''}{e.cc?.length ? ` · CC ${e.cc.join(', ')}` : ''}{e.error ? ` · ${e.error}` : ''}<small>{fmt(e.at, true)} · {e.by}</small></li>)}
               </ol>
             </section>
 
@@ -319,7 +343,7 @@ function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, o
         <section className="contract-section">
           <h3>Link to partner</h3>
           <div className="form-grid-compact">
-            <label>Marketplace partner (optional)<select value={vendorId || ''} disabled={!editable} onChange={(e) => pickPartner(e.target.value)}><option value="">Not onboarded yet</option>{partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+            <label>Marketplace partner (optional)<select value={vendorId || ''} disabled={!editable} onChange={(e) => pickPartner(e.target.value)}><option value="">New partner: onboard after signing</option>{partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
           </div>
         </section>
 
@@ -373,7 +397,7 @@ function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, o
   );
 }
 
-const EVENT_LABEL: Record<string, string> = { created: 'Draft created', draft_emailed: 'Draft emailed', status_agreed: 'Marked agreed', status_negotiating: 'Back to follow-up', status_cancelled: 'Cancelled', hash_signed: 'Signed for Hash', sign_request_emailed: 'Signing link emailed', link_reissued: 'New signing link', otp_sent: 'Partner requested code', partner_signed: 'Partner signed', signed_copy_emailed: 'Signed copy emailed' };
+const EVENT_LABEL: Record<string, string> = { created: 'Draft created', draft_emailed: 'Draft emailed', status_agreed: 'Marked agreed', status_negotiating: 'Back to follow-up', status_cancelled: 'Cancelled', hash_signed: 'Signed for Hash', sign_request_emailed: 'Signing link emailed', link_reissued: 'New signing link', otp_sent: 'Partner requested code', partner_signed: 'Partner signed', signed_copy_emailed: 'Signed copy emailed', onboarding_started: 'Onboarding started', onboarded: 'Onboarded to marketplace', onboarding_failed: 'Onboarding failed', login_emailed: 'Login emailed to partner' };
 
 function SignatureCard({ label, sig, pending }: { label: string; sig?: Signature | null; pending?: string }) {
   return (
