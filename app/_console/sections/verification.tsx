@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Download, ExternalLink, FileQuestion, FileText, Mail, MoreHorizontal, RefreshCcw, ShieldCheck, UserRound, X } from 'lucide-react';
+import { Check, Download, ExternalLink, FileQuestion, FileText, HeartHandshake, Mail, MoreHorizontal, RefreshCcw, ShieldCheck, UserRound, X } from 'lucide-react';
 import type { SectionProps } from '../shell';
 import { Notice, PageHeader, Pager, Pagination, Pill, SearchField, Segmented, errorText, formatDate, relativeTime, useDebounced, useMember } from '../ui';
 import VendorDetailModal from './cafe-drawer';
@@ -86,6 +86,7 @@ export default function VerificationSection({ openVendorId, tab, navigate }: Sec
   const [pagination, setPagination] = useState<Pagination | null>(null);
   const [counts, setCounts] = useState<{ cafes_to_review: number; cafes_awaiting_reupload: number } | null>(null);
   const [queueLoading, setQueueLoading] = useState(false);
+  const [parked, setParked] = useState(0);
   const [selectedId, setSelectedId] = useState<number | null>(openVendorId || null);
   const [detail, setDetail] = useState<VendorDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
@@ -109,8 +110,8 @@ export default function VerificationSection({ openVendorId, tab, navigate }: Sec
     const params = new URLSearchParams({ filter, page: String(page), per_page: '25' });
     if (debouncedSearch) params.set('search', debouncedSearch);
     try {
-      const data = await apiRequest<{ cafes: QueueRow[]; pagination: Pagination }>(`admin/verification/queue?${params}`);
-      if (id === queueRequest.current) { setQueue(data.cafes); setPagination(data.pagination); }
+      const data = await apiRequest<{ cafes: QueueRow[]; pagination: Pagination; winback_parked?: number }>(`admin/verification/queue?${params}`);
+      if (id === queueRequest.current) { setQueue(data.cafes); setPagination(data.pagination); setParked(data.winback_parked || 0); }
     } catch (e) { if (id === queueRequest.current) { setQueue([]); setError(errorText(e, 'Could not load the queue.')); } }
     finally { if (id === queueRequest.current) setQueueLoading(false); }
     apiRequest<{ documents: { cafes_to_review: number; cafes_awaiting_reupload: number } }>('admin/console/summary').then((s) => setCounts(s.documents)).catch(() => undefined);
@@ -221,6 +222,13 @@ export default function VerificationSection({ openVendorId, tab, navigate }: Sec
             {queue && !queue.length ? <div className="vx-queue-empty">{filter === 'awaiting_reupload' ? 'No cafes owe a re-upload.' : 'Nothing waiting for review.'}</div> : null}
           </div>
           <Pager pagination={pagination} onPage={setPage} loading={queueLoading} />
+          {parked ? (
+            <p className="vx-parked">
+              <HeartHandshake size={14} />
+              <span>{parked} lost {parked === 1 ? 'cafe is' : 'cafes are'} waiting in Win-back. Their documents show up here once they are Interested.{' '}
+                <button type="button" className="cx-link" onClick={() => navigate('winback')}>Open Win-back</button></span>
+            </p>
+          ) : null}
         </aside>
 
         <section className="vx-review">

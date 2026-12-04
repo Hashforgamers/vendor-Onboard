@@ -10,7 +10,7 @@ import { Drawer, Notice, Segmented, errorText, formatDate, initials, relativeTim
 import { FollowUpBadge, FollowUpPicker } from './lead-drawer';
 import { CALL_OUTCOMES, OUTCOME_LABELS, WHATSAPP_OUTCOMES, formatPhone, json, shortDateTime, telHref, toIstInput, waHref } from './leads-shared';
 import {
-  DEFAULT_CHURN_REASONS, LEFT_LABELS, NOT_INTERESTED_REASONS, Priority, W_STAGES, WActivity, WStage, WTemplate, WinbackCafe, WinbackDetail,
+  DEFAULT_CHURN_REASONS, LEFT_LABELS, NOT_INTERESTED_REASONS, Priority, W_PARKED, W_STAGES, WActivity, WStage, WTemplate, WinbackCafe, WinbackDetail,
   cafeContact, docLabel, leftText, rupees, wStageMeta, whatsappWinback,
 } from './winback-shared';
 
@@ -363,8 +363,13 @@ export default function WinbackDrawer({ vendorId, owners, templates, plans, chur
                   <label className="cx-field">Personal note (optional)<textarea rows={2} value={offer.message} maxLength={1000} onChange={(e) => setOffer({ ...offer, message: e.target.value })} placeholder="e.g. Half price to say sorry for the early days. I will personally make sure bookings flow." /></label>
                   <FollowUpPicker value={followUp} onChange={setFollowUp} label="Check back on (optional)" />
                   {preview ? <EmailPreview preview={preview} /> : null}
+                  <ol className="wx-how">
+                    <li><strong>Send offer</strong> emails the owner a one-time claim link and moves the cafe to Offer sent.</li>
+                    <li>When the owner opens the link and claims it, the plan starts at this price for this period. No online payment is taken. The claim shows on the timeline.</li>
+                    <li>The cafe moves to Reactivated by itself once it is live: active status, opening hours and a running plan. Approve its documents in Verification first.</li>
+                    <li>Nothing else is automatic. No reminder goes out if they don&apos;t claim, so set a check-back date.</li>
+                  </ol>
                   <div className="cx-form-actions">
-                    <small className="lx-muted">A one-time claim link. Going live still needs approved documents and an active cafe status.</small>
                     <button type="button" className="cx-button" disabled={!offer.package_code || busy === 'preview'} onClick={() => void loadPreview({ template_key: 'winback.comeback_offer', ...offerBody() })}>Preview</button>
                     <button type="button" className="cx-button primary" disabled={!cafe.email || !offer.package_code || offer.price === '' || busy === 'offer'} onClick={sendOffer}><Send size={14} /> {busy === 'offer' ? 'Sending…' : 'Send offer'}</button>
                   </div>
@@ -491,6 +496,9 @@ export default function WinbackDrawer({ vendorId, owners, templates, plans, chur
                 <li key={r.key} className={r.ok ? 'ok' : ''}><i>{r.ok ? <Check size={11} /> : <X size={11} />}</i><span>{r.label}{r.detail ? <small>{r.detail}</small> : null}</span></li>
               ))}
             </ul>
+            {!cafe.live_in_app && W_PARKED.includes(cafe.stage) ? (
+              <p className="lx-card-note">Documents stay out of the Verification queue until this cafe is Interested. You can still open them here.</p>
+            ) : null}
             {cafe.live_in_app ? <p className="lx-card-note good">Live in the app now.</p> : (
               <button type="button" className="lx-converted" onClick={() => navigate('approval', cafe.vendor_id)}>
                 <ShieldCheck size={16} /><span><strong>Review and activate</strong><small>Approve each document, then activate in Verification</small></span><ArrowRight size={15} />

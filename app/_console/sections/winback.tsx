@@ -145,6 +145,7 @@ function Board({ cafes, owners, canWrite, onOpen, onMove, onWhatsApp, mobileStag
                 if (cafe && cafe.stage !== stage.id) onMove(cafe, stage.id);
               }}>
               <header title={stage.hint}><span><i className={`lx-dot lx-${stage.tone}`} />{stage.label}</span><em>{cards.length}</em></header>
+              <p className="wx-col-hint">{stage.hint}</p>
               <div className="lx-column-body">
                 {visible.map((c) => (
                   <Card key={c.vendor_id} cafe={c} owners={owners} onOpen={() => onOpen(c)} onWhatsApp={onWhatsApp} draggable={canWrite}
