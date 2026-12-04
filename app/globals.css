@@ -3567,3 +3567,7 @@ input::placeholder, textarea::placeholder { color: #98a2b3; }
 .team-flags { display: flex; gap: 20px; flex-wrap: wrap; }
 .e2e-card .team-flags label.check-inline { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; font-size: 13px; color: var(--text); }
 .e2e-card .team-flags input[type=checkbox], .stakeholder input[type=checkbox] { width: 16px; height: 16px; min-height: 0; padding: 0; margin: 0; flex: none; }
+.quick-signatory { display: grid; gap: 8px; padding: 12px; border: 1px dashed var(--line-strong); border-radius: 10px; background: #fff; }
+.quick-signatory .muted-note { margin: 0; }
+.form-grid-compact.quick-signatory-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 10px; align-items: end; }
+@media (max-width: 760px) { .form-grid-compact.quick-signatory-row { grid-template-columns: 1fr; } }

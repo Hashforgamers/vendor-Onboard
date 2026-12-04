@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Copy, FileSignature, FileText, Mail, Plus, RefreshCcw, Send, Trash2, UserPlus } from 'lucide-react';
-import { Drawer } from './ui';
+import { Drawer, useMember } from './ui';
 
 // Partner contracts (draft -> follow-ups -> agreed -> Hash e-signs -> partner e-signs) and Hash team profiles.
 // Backed by the marketplace backend through /api/marketplace/{contracts,team}.
@@ -134,7 +134,7 @@ export function ContractsPanel({ partners, prefill, onPrefillUsed, canWrite }: {
           </div>
         ))}
       </div>
-      {open ? <ContractDrawer key={open.contract?.id || 'new'} contract={open.contract} seed={open.seed} partners={partners} team={team} mailReady={mailReady} canWrite={canWrite} onClose={() => setOpen(null)} onSaved={upsert} /> : null}
+      {open ? <ContractDrawer key={open.contract?.id || 'new'} contract={open.contract} seed={open.seed} partners={partners} team={team} mailReady={mailReady} canWrite={canWrite} onClose={() => setOpen(null)} onSaved={upsert} onTeamAdded={(m) => setTeam((list) => [...list.filter((t) => t.id !== m.id), m])} /> : null}
     </section>
   );
 }
@@ -167,10 +167,12 @@ const FIELD_GROUPS: Array<{ title: string; fields: Array<{ key: keyof ContractDe
   ] },
 ];
 
-function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, onClose, onSaved }: {
+function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, onClose, onSaved, onTeamAdded }: {
   contract: Contract | null; seed?: { details: ContractDetails; vendor_id: string | null }; partners: PartnerOption[]; team: TeamMember[]; mailReady: boolean; canWrite: boolean;
-  onClose: () => void; onSaved: (c: Contract) => void;
+  onClose: () => void; onSaved: (c: Contract) => void; onTeamAdded: (m: TeamMember) => void;
 }) {
+  const { member } = useMember();
+  const [quick, setQuick] = useState({ name: member?.name || '', title: '', email: member?.email || '' });
   const [details, setDetails] = useState<ContractDetails>({ ...blankDetails(), ...(contract?.details || seed?.details || {}) });
   const [vendorId, setVendorId] = useState<string | null>(contract?.vendor_id ?? seed?.vendor_id ?? null);
   const [stakeholders, setStakeholders] = useState<string[]>(contract?.stakeholder_ids || team.filter((t) => t.active && t.is_signatory).map((t) => t.id));
@@ -243,7 +245,20 @@ function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, o
                   <label>Signing for Hash<select value={signer} onChange={(e) => setSigner(e.target.value)}><option value="">Choose a signatory</option>{signatories.map((t) => <option key={t.id} value={t.id}>{t.name}{t.title ? ` · ${t.title}` : ''}</option>)}</select></label>
                   <label className="span-2">Message to partner (optional)<input value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Shown in the email above the Review and sign button" /></label>
                 </div>
-                {!signatories.length ? <p className="muted-note">Mark at least one Hash team profile as an authorised signatory.</p> : null}
+                {!signatories.length ? (
+                  <div className="quick-signatory">
+                    <p className="muted-note">No one is set up to sign for Hash yet. Add a signatory here (it also appears in the Hash team tab).</p>
+                    <div className="form-grid-compact quick-signatory-row">
+                      <label>Full name<input value={quick.name} onChange={(e) => setQuick({ ...quick, name: e.target.value })} placeholder="Bhanu Joshi" /></label>
+                      <label>Designation<input value={quick.title} onChange={(e) => setQuick({ ...quick, title: e.target.value })} placeholder="Founder & CEO" /></label>
+                      <label>Work email<input type="email" value={quick.email} onChange={(e) => setQuick({ ...quick, email: e.target.value })} /></label>
+                      <button className="action-button primary compact" disabled={!!busy || quick.name.trim().length < 2 || !/^\S+@\S+\.\S+$/.test(quick.email.trim())} onClick={() => void run('signatory', async () => {
+                        const d = await post<{ result: TeamMember }>('team', { action: 'save', name: quick.name.trim(), title: quick.title.trim(), email: quick.email.trim(), phone: '', is_signatory: true, active: true });
+                        onTeamAdded(d.result); setSigner(d.result.id); setNotice(`${d.result.name} can now sign for Hash.`);
+                      })}><UserPlus size={15} /> {busy === 'signatory' ? 'Adding…' : 'Add signatory'}</button>
+                    </div>
+                  </div>
+                ) : null}
                 <div className="inline-actions">
                   <button className="action-button primary compact" disabled={!!busy || !signer || missing.length > 0} onClick={() => void run('sign', async () => {
                     const c = await ensureSaved();
