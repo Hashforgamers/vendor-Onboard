@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Download, ExternalLink, FileQuestion, FileText, HeartHandshake, Mail, MoreHorizontal, RefreshCcw, ShieldCheck, UserRound, X } from 'lucide-react';
+import { Check, Download, ExternalLink, FileQuestion, FileText, HeartHandshake, Mail, MoreHorizontal, RefreshCcw, Send, ShieldCheck, Upload, UserRound, X } from 'lucide-react';
 import type { SectionProps } from '../shell';
 import { Notice, PageHeader, Pager, Pagination, Pill, SearchField, Segmented, errorText, formatDate, relativeTime, useDebounced, useMember } from '../ui';
 import VendorDetailModal from './cafe-drawer';
@@ -15,6 +15,9 @@ type QueueRow = {
 };
 type QueueFilter = 'needs_review' | 'awaiting_reupload' | 'all';
 type ReviewDocument = VendorDocument & { preview_kind?: 'pdf' | 'image' | 'file' | 'none' };
+/** A rejection or missing document waiting to be emailed to the cafe with "Send to cafe". */
+type DocumentRequest = { id: number; kind: 'reupload' | 'missing'; document_type: string; document_id?: number | null; label: string; reason: string; requested_by?: string | null; created_at?: string | null };
+type RequestList = { requests: DocumentRequest[]; last_sent_at?: string | null; last_sent_count?: number };
 
 export const REQUIRED_DOCUMENTS = [
   { type: 'business_registration', label: 'Business registration', short: 'Business' },
@@ -60,6 +63,7 @@ const docLabel = (status?: string) => {
   const s = (status || '').toLowerCase();
   return s === 'verified' ? 'Approved' : s === 'rejected' ? 'Re-upload asked' : s ? 'To review' : 'Missing';
 };
+const isRequired = (type: string) => REQUIRED_DOCUMENTS.some((m) => m.type === type);
 
 export function DocumentPreview({ vendorId, doc }: { vendorId: number; doc: ReviewDocument | null }) {
   const [failed, setFailed] = useState(false);
@@ -96,6 +100,8 @@ export default function VerificationSection({ openVendorId, tab, navigate }: Sec
   const [error, setError] = useState('');
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
+  const [requestList, setRequestList] = useState<RequestList | null>(null);
+  const [sendNote, setSendNote] = useState('');
   const [moreOpen, setMoreOpen] = useState(false);
   const [infoMessage, setInfoMessage] = useState('');
   const [showProfile, setShowProfile] = useState(false);
@@ -141,6 +147,15 @@ export default function VerificationSection({ openVendorId, tab, navigate }: Sec
   }, []);
   useEffect(() => { if (activeId) void loadDetail(activeId); }, [activeId, loadDetail]);
 
+  const activeIdRef = useRef<number | null>(null);
+  const loadRequests = useCallback(async (vendorId: number) => {
+    try {
+      const data = await apiRequest<RequestList>(`admin/vendors/${vendorId}/documents/requests`);
+      if (vendorId === activeIdRef.current) setRequestList(data);
+    } catch { if (vendorId === activeIdRef.current) setRequestList(null); }
+  }, []);
+  useEffect(() => { activeIdRef.current = activeId; setRequestList(null); setSendNote(''); if (activeId) void loadRequests(activeId); }, [activeId, loadRequests]);
+
   const docs = useMemo(() => latestDocuments((detail?.documents || []) as ReviewDocument[]), [detail]);
   const active = docs.find((d) => d.type === activeType) || docs[0];
   const activeDoc = active?.doc || null;
@@ -149,27 +164,48 @@ export default function VerificationSection({ openVendorId, tab, navigate }: Sec
   const queueRow = queue?.find((row) => row.vendor_id === activeId);
   const isLive = (detail?.status || '').toLowerCase() === 'active';
   const busy = saving || loadingDetail || !detail || detail.vendor_id !== activeId;
+  const pendingRequests = requestList?.requests || [];
+  const requestFor = (type: string) => pendingRequests.find((r) => r.document_type === type);
+  const activeRequest = active ? requestFor(active.type) : undefined;
 
   const run = async (label: string, action: () => Promise<unknown>, after?: () => void) => {
     setSaving(true); setError(''); setNotice('');
-    try { await action(); setNotice(label); after?.(); if (activeId) await loadDetail(activeId, true); void loadQueue(); }
+    try {
+      const result = await action();
+      if (result && typeof result === 'object' && Array.isArray((result as RequestList).requests)) setRequestList(result as RequestList);
+      else if (activeId) void loadRequests(activeId);
+      setNotice(label); after?.(); if (activeId) await loadDetail(activeId, true); void loadQueue();
+    }
     catch (e) { setError(errorText(e, 'That did not work. Try again.')); }
     finally { setSaving(false); }
   };
 
-  const select = (vendorId: number) => { setSelectedId(vendorId); setRejecting(false); setReason(''); setMoreOpen(false); setNotice(''); setError(''); };
+  const select = (vendorId: number) => {
+    if (vendorId !== activeId && pendingRequests.length && !window.confirm(`${pendingRequests.length} ${pendingRequests.length === 1 ? 'request is' : 'requests are'} not sent to ${detail?.cafe_name || 'this cafe'} yet. They stay on the list for later. Switch cafe?`)) return;
+    setSelectedId(vendorId); setRejecting(false); setReason(''); setMoreOpen(false); setNotice(''); setError('');
+  };
   const nextUnreviewed = () => {
     const order = docs.filter((d) => d.doc);
     const index = order.findIndex((d) => d.type === activeType);
-    const next = [...order.slice(index + 1), ...order.slice(0, index)].find((d) => !['verified', 'rejected'].includes((d.doc?.status || '').toLowerCase()));
+    const next = [...order.slice(index + 1), ...order.slice(0, index)].find((d) => !['verified', 'rejected'].includes((d.doc?.status || '').toLowerCase()) && !requestFor(d.type));
     if (next) setActiveType(next.type);
   };
 
   const approveDocument = () => activeDoc && activeId && run(`${active.label} approved.`,
     () => apiRequest(`admin/vendors/${activeId}/documents/verify`, json({ document_ids: [activeDoc.id], status: 'verified', notify: false })), nextUnreviewed);
-  const rejectDocument = () => activeDoc && activeId && run(`Re-upload requested for ${active.label}. The owner was emailed and a follow-up opened.`,
-    () => apiRequest(`admin/vendors/${activeId}/documents/${activeDoc.id}/request-reupload`, json({ reason: reason.trim() })),
+  // Rejections and missing documents go on the cafe's list; "Send to cafe" emails them together.
+  const rejectDocument = () => activeDoc && activeId && run(`${active.label} added to the list for the cafe. Send it when you have checked the rest.`,
+    () => apiRequest(`admin/vendors/${activeId}/documents/${activeDoc.id}/request-reupload`, json({ reason: reason.trim(), queue: true })),
     () => { setRejecting(false); setReason(''); nextUnreviewed(); });
+  const askMissing = () => active && activeId && run(`${active.label} added to the list for the cafe. Send it when you have checked the rest.`,
+    () => apiRequest(`admin/vendors/${activeId}/documents/request-missing`, json({ document_type: active.type, reason: reason.trim() })),
+    () => { setRejecting(false); setReason(''); nextUnreviewed(); });
+  const removeRequest = (item: DocumentRequest) => activeId && run(item.kind === 'reupload' ? `${item.label} taken off the list and back in review.` : `${item.label} taken off the list.`,
+    () => apiRequest(`admin/vendors/${activeId}/documents/requests/${item.id}`, { method: 'DELETE' }));
+  const sendRequests = () => activeId && run(`Emailed ${email || 'the cafe'} about ${pendingRequests.length} ${pendingRequests.length === 1 ? 'document' : 'documents'} in one email. A follow-up was opened.`,
+    () => apiRequest(`admin/vendors/${activeId}/documents/requests/send`, json({ note: sendNote.trim() || undefined })),
+    () => setSendNote(''));
+  const startRequest = () => { setRejecting(true); setReason(activeRequest?.reason || (activeDoc ? '' : `Please upload your ${active?.label || 'document'}.`)); };
   // Every document is opened and approved one by one before activation. (A one-click
   // "approve all & activate" used to mark unopened files verified.)
   const activate = () => {
@@ -257,9 +293,9 @@ export default function VerificationSection({ openVendorId, tab, navigate }: Sec
 
             <nav className="vx-docs" aria-label="Documents">
               {docs.map((d) => (
-                <button key={d.type} type="button" className={classNames('vx-doc', d.type === activeType && 'active')} onClick={() => { setActiveType(d.type); setRejecting(false); }}>
-                  <i className={`dot tone-${docTone(d.doc?.status)}`} />
-                  <span><strong>{d.short}</strong><small>{docLabel(d.doc?.status)}</small></span>
+                <button key={d.type} type="button" className={classNames('vx-doc', d.type === activeType && 'active')} onClick={() => { setActiveType(d.type); setRejecting(false); setReason(''); }}>
+                  <i className={`dot tone-${requestFor(d.type) ? 'warn' : docTone(d.doc?.status)}`} />
+                  <span><strong>{d.short}</strong><small>{requestFor(d.type) ? 'On the list to send' : docLabel(d.doc?.status)}</small></span>
                 </button>
               ))}
             </nav>
@@ -282,21 +318,57 @@ export default function VerificationSection({ openVendorId, tab, navigate }: Sec
                   <a href={documentFileUrl(activeId, activeDoc.id, true)}><Download size={13} /> Download</a>
                 </div> : null}
 
-                {canReview && activeDoc ? (rejecting ? (
-                  <div className="vx-reject">
-                    <label className="cx-field">What is wrong with it?<textarea autoFocus rows={4} maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. The photo is blurry, upload a clear copy of the GST certificate." /></label>
-                    <small>The owner gets this by email and a follow-up is opened.</small>
+                {canReview && active && activeRequest && !rejecting ? (
+                  <div className="vx-queued">
+                    <strong>{activeRequest.kind === 'reupload' ? 'Re-upload on the list' : 'Upload request on the list'}</strong>
+                    <p>{activeRequest.reason}</p>
                     <div className="vx-actions">
-                      <button className="cx-button small ghost" onClick={() => { setRejecting(false); setReason(''); }}>Cancel</button>
-                      <button className="cx-button small danger" disabled={busy || reason.trim().length < 5} onClick={() => void rejectDocument()}>Ask for re-upload</button>
+                      <button className="cx-button small ghost" disabled={busy} onClick={() => void removeRequest(activeRequest)}>Remove</button>
+                      <button className="cx-button small ghost" disabled={busy} onClick={startRequest}>Edit reason</button>
                     </div>
                   </div>
-                ) : (
+                ) : null}
+
+                {canReview && active && (rejecting ? (
+                  <div className="vx-reject">
+                    <label className="cx-field">{activeDoc ? 'What is wrong with it?' : 'What should the cafe upload?'}<textarea autoFocus rows={4} maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={activeDoc ? 'e.g. The photo is blurry, upload a clear copy of the GST certificate.' : 'e.g. Upload a cancelled cheque or a bank statement with the account holder name.'} /></label>
+                    <small>This goes on the list for the cafe. Nothing is emailed until you press Send to cafe.</small>
+                    <div className="vx-actions">
+                      <button className="cx-button small ghost" onClick={() => { setRejecting(false); setReason(''); }}>Cancel</button>
+                      <button className="cx-button small danger" disabled={busy || reason.trim().length < 5} onClick={() => void (activeDoc ? rejectDocument() : askMissing())}>{activeRequest ? 'Save reason' : 'Add to list'}</button>
+                    </div>
+                  </div>
+                ) : activeRequest ? null : activeDoc ? (
                   <div className="vx-actions stacked">
                     <button className="cx-button approve" disabled={busy || (activeDoc.status || '').toLowerCase() === 'verified'} onClick={() => void approveDocument()}><Check size={15} /> {(activeDoc.status || '').toLowerCase() === 'verified' ? 'Approved' : 'Approve document'}</button>
-                    <button className="cx-button danger-ghost" disabled={busy} onClick={() => setRejecting(true)}><X size={15} /> Reject, ask re-upload</button>
+                    <button className="cx-button danger-ghost" disabled={busy} onClick={startRequest}><X size={15} /> Reject, ask re-upload</button>
                   </div>
-                )) : null}
+                ) : isRequired(active.type) ? (
+                  <div className="vx-actions stacked">
+                    <button className="cx-button" disabled={busy} onClick={startRequest}><Upload size={15} /> Ask cafe to upload</button>
+                  </div>
+                ) : null)}
+
+                {canReview && (pendingRequests.length || requestList?.last_sent_at) ? (
+                  <div className="vx-send">
+                    {pendingRequests.length ? <>
+                      <strong>To send to the cafe ({pendingRequests.length})</strong>
+                      <ul>
+                        {pendingRequests.map((item) => (
+                          <li key={item.id}>
+                            <button type="button" className="cx-link" onClick={() => { setActiveType(item.document_type); setRejecting(false); }}>{item.label}</button>
+                            <small>{item.kind === 'reupload' ? 'Re-upload' : 'Missing'} · {item.reason}</small>
+                          </li>
+                        ))}
+                      </ul>
+                      <textarea rows={2} maxLength={2000} value={sendNote} onChange={(e) => setSendNote(e.target.value)} placeholder="Add a note to the email (optional)" aria-label="Note to the cafe" />
+                      <button className="cx-button primary" disabled={busy || !email} title={!email ? 'This cafe has no email address on file' : undefined} onClick={() => void sendRequests()}>
+                        <Send size={15} /> Send to cafe in one email
+                      </button>
+                    </> : null}
+                    {requestList?.last_sent_at ? <small className="cx-muted">Last emailed {relativeTime(requestList.last_sent_at)} ({requestList.last_sent_count} {requestList.last_sent_count === 1 ? 'document' : 'documents'})</small> : null}
+                  </div>
+                ) : null}
 
                 <div className="vx-decision">
                   <div className="vx-progress"><b><i style={{ width: `${(verifiedCount / REQUIRED_DOCUMENTS.length) * 100}%` }} /></b><span>{verifiedCount} of {REQUIRED_DOCUMENTS.length} approved</span></div>
