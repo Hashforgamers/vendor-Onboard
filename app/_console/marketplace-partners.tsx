@@ -1,7 +1,9 @@
 'use client';
 
-import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { Copy, ExternalLink, RefreshCcw, Search } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Copy, ExternalLink, FileSignature, RefreshCcw, Search } from 'lucide-react';
+import { useMember } from './ui';
+import { ContractsPanel, TeamPanel, PartnerOption } from './partner-contracts';
 
 // Live view of marketplace partners from the Medusa backend behind partners.hashforgamers.com.
 // Data and actions go through /api/marketplace/partners (server-side, internal key).
@@ -27,6 +29,7 @@ type Partner = {
   listings_rejected: number;
   paid_orders: number;
   net_captured_paise: number;
+  business_details?: Record<string, string> | null;
 };
 
 type Onboarded = { vendor_id: string; email: string; temporary_password: string };
@@ -46,7 +49,15 @@ async function call<T>(init?: RequestInit): Promise<T> {
 const inr = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 const modeLabel = (m: Partner['payment_mode']) => (m === 'hash_collects' ? 'Hash collects' : 'Partner direct');
 
-export default function MarketplacePartners({ legacy }: { legacy?: ReactNode }) {
+type Tab = 'partners' | 'contracts' | 'team';
+const CONTRACT_WRITERS = ['owner', 'admin', 'operations'];
+
+export default function MarketplacePartners() {
+  const { member } = useMember();
+  const canWrite = Boolean(member && CONTRACT_WRITERS.includes(member.role));
+  const [tab, setTab] = useState<Tab>(() => (typeof window !== 'undefined' && /contracts/.test(window.location.hash) ? 'contracts' : 'partners'));
+  const [contractFor, setContractFor] = useState<PartnerOption | null>(null);
+  const clearContractFor = useCallback(() => setContractFor(null), []);
   const blank = { name: '', email: '', commission: '10', payment_mode: 'hash_collects' as Partner['payment_mode'] };
   const [rows, setRows] = useState<Partner[]>([]);
   const [loading, setLoading] = useState(true);
@@ -117,6 +128,16 @@ export default function MarketplacePartners({ legacy }: { legacy?: ReactNode }) 
         </div>
       </div>
 
+      <div className="partner-tabs" role="tablist">
+        {([['partners', 'Partners'], ['contracts', 'Contracts'], ['team', 'Hash team']] as Array<[Tab, string]>).map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>{label}</button>
+        ))}
+      </div>
+
+      {tab === 'contracts' ? <ContractsPanel partners={rows} prefill={contractFor} onPrefillUsed={clearContractFor} canWrite={canWrite} /> : null}
+      {tab === 'team' ? <TeamPanel canWrite={canWrite} /> : null}
+
+      {tab === 'partners' ? <>
       {message ? <div className="action-notice good">{message}</div> : null}
       {error ? <div className="action-notice bad">{error}</div> : null}
       {setupNeeded ? <div className="action-notice">The live partner list needs the marketplace link set up once: add <code>MEDUSA_BACKEND_URL</code> and <code>MEDUSA_INTERNAL_API_KEY</code> to this Vercel project and <code>HASH_INTERNAL_API_KEY</code> (same value) to the marketplace backend on Render. Until then, use the partner console button above.</div> : null}
@@ -162,6 +183,7 @@ export default function MarketplacePartners({ legacy }: { legacy?: ReactNode }) 
             <span className={`status-pill ${row.bank_verified ? 'good' : row.bank_added ? 'warn' : 'bad'}`}>{row.bank_verified ? 'Verified' : row.bank_added ? 'Unverified' : 'Missing'}</span>
             <span>{row.paid_orders} orders · {inr(row.net_captured_paise)}</span>
             <div className="inline-actions">
+              {canWrite ? <button onClick={() => { setContractFor(row); setTab('contracts'); }} title="Draft a pilot agreement for this partner"><FileSignature size={14} /> Contract</button> : null}
               {row.status === 'active'
                 ? <button className="danger" disabled={busyId === row.id} onClick={() => void setStatus(row, 'suspended')}>Suspend</button>
                 : <button disabled={busyId === row.id} onClick={() => void setStatus(row, 'active')}>Activate</button>}
@@ -171,12 +193,7 @@ export default function MarketplacePartners({ legacy }: { legacy?: ReactNode }) 
       </div>
       <p className="muted-note">Listing approvals, bank verification, orders and payouts are handled in the partner console as a Hash super admin.</p>
 
-      {legacy ? (
-        <details className="legacy-partners">
-          <summary>Legacy manual partners (before the partner console)</summary>
-          {legacy}
-        </details>
-      ) : null}
+      </> : null}
     </section>
   );
 }
