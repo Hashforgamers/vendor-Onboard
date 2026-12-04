@@ -7,7 +7,7 @@ import { DocumentPreview, documentFileUrl, latestDocuments } from './verificatio
 
 import { useCallback, useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import { VendorRow, VendorDetail, BookingQueueRow, apiRequest, optionalApiRequest, todayIso, dateInputValue, addDaysIso, classNames, statusTone } from '../lib';
+import { VendorRow, VendorDetail, BookingQueueRow, apiRequest, cafeLabel, registeredName, optionalApiRequest, todayIso, dateInputValue, addDaysIso, classNames, statusTone } from '../lib';
 
 type CafeDetailTab = 'profile' | 'documents' | 'followups' | 'operations' | 'team' | 'plan' | 'bookings' | 'notices' | 'activity';
 
@@ -102,6 +102,9 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
   const currentPlanName = activeSubscription?.package?.name || vendor.subscription?.package?.name || 'No plan';
   const currentPlanStatus = activeSubscription?.is_active ? 'active now' : (activeSubscription?.status || vendor.subscription?.status || 'unknown');
   const currentPlanSource = activeSubscription?.set_by_super_admin || vendor.subscription?.set_by_super_admin ? 'Super admin' : null;
+  const names = detail || vendor;
+  const name = cafeLabel(names, vendor.cafe_name);
+  const registered = registeredName(names);
   const fullAddress = [address?.addressLine1, address?.addressLine2, address?.state, address?.pincode, address?.country]
     .filter(Boolean)
     .join(', ') || 'Address not provided';
@@ -120,8 +123,8 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
   return (
     <Drawer
       width={880}
-      title={detail?.cafe_name || vendor.cafe_name}
-      subtitle={<>Cafe #{vendor.vendor_id} · {detail?.owner_name || vendor.owner_name || 'Owner not set'} · <Pill tone={statusTone(detail?.status || vendor.status)}>{(detail?.status || vendor.status).replaceAll('_', ' ')}</Pill></>}
+      title={name}
+      subtitle={<>Cafe #{vendor.vendor_id} · {registered ? <>Registered as {registered} · </> : null}{detail?.owner_name || vendor.owner_name || 'Owner not set'} · <Pill tone={statusTone(detail?.status || vendor.status)}>{(detail?.status || vendor.status).replaceAll('_', ' ')}</Pill></>}
       onClose={onClose}
       actions={navigate ? <button type="button" className="cx-button small ghost" onClick={() => navigate('approval', { vendorId: vendor.vendor_id })}>Review documents</button> : null}
     >
@@ -135,17 +138,18 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
         <div className="detail-tab-content">
           {activeTab === 'profile' ? <section className="profile-card">
             <div className="profile-summary">
-              <span className="initials">{(detail?.cafe_name || vendor.cafe_name).split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>
-              <div><h3>{detail?.cafe_name || vendor.cafe_name}</h3><p>{detail?.description || 'Cafe profile and owner contact record.'}</p></div>
+              <span className="initials">{name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>
+              <div><h3>{name}</h3><p>{detail?.description || 'Cafe profile and owner contact record.'}</p></div>
               <span className={classNames('status-pill', statusTone(detail?.status || vendor.status))}>{(detail?.status || vendor.status).replaceAll('_', ' ')}</span>
             </div>
             <div className="profile-details-grid">
-              <div><span>Cafe name</span><strong>{detail?.cafe_name || vendor.cafe_name}</strong></div>
+              <div><span>Display name</span><strong>{names.display_name?.trim() || <em className="muted-value">Not set · uses the registered name</em>}</strong></div>
+              <div><span>Registered name</span><strong>{detail?.cafe_name || vendor.cafe_name}</strong></div>
               <div><span>Owner</span><strong>{detail?.owner_name || vendor.owner_name || 'Not provided'}</strong></div>
-              <div><span>Address</span><strong>{fullAddress}</strong></div>
               <div><span>Contact number</span><strong>{contact?.phone || vendor.phone || 'Not provided'}</strong></div>
               <div><span>Contact email</span><strong>{contact?.email || detail?.account_email || vendor.email || 'Not provided'}</strong></div>
               <div><span>Account email</span><strong>{detail?.account_email || vendor.email || 'Not provided'}</strong></div>
+              <div className="wide"><span>Address</span><strong>{fullAddress}</strong></div>
             </div>
           </section> : null}
 

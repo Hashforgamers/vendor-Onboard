@@ -2765,6 +2765,9 @@ input::placeholder, textarea::placeholder { color: #98a2b3; }
 .profile-details-grid > div:nth-last-child(-n + 2) { border-bottom: 0; }
 .profile-details-grid span { color: var(--muted); font-size: 11px; }
 .profile-details-grid strong { overflow-wrap: anywhere; color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.35; }
+.profile-details-grid > div.wide { grid-column: 1 / -1; border-right: 0; }
+.profile-details-grid > div:nth-last-child(2):has(+ .wide) { border-bottom: 1px solid var(--line); }
+.profile-details-grid .muted-value { color: var(--muted); font-style: normal; font-weight: 500; }
 
 @media (max-width: 620px) {
   .cafe-detail-modal { padding: 13px; }

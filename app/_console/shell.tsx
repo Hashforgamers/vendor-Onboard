@@ -7,7 +7,7 @@ import {
   BarChart3, Bell, BookOpenCheck, HeartHandshake, ChevronDown, ClipboardCheck, CreditCard, Gamepad2, Grid2X2, Handshake, KeyRound, LogOut, Mail, Megaphone,
   Monitor, Package, Search, Settings, SlidersHorizontal, Store, UserRound, WalletCards,
 } from 'lucide-react';
-import { HASH_LOGO_URL, apiRequest, classNames } from './lib';
+import { HASH_LOGO_URL, apiRequest, cafeLabel, classNames, registeredName } from './lib';
 import { Member, MemberContext, SkeletonRows, initials, useDebounced } from './ui';
 
 export type SectionId =
@@ -255,7 +255,7 @@ export default function ConsoleShell() {
   );
 }
 
-type CafeHit = { vendor_id: number; cafe_name: string; owner_name: string; status: string };
+type CafeHit = { vendor_id: number; cafe_name: string; display_name?: string | null; owner_name: string; status: string };
 
 function CommandPalette({ onClose, navigate }: { onClose: () => void; navigate: SectionProps['navigate'] }) {
   const [query, setQuery] = useState('');
@@ -280,7 +280,7 @@ function CommandPalette({ onClose, navigate }: { onClose: () => void; navigate: 
   }, [query]);
   const results = [
     ...sectionHits.map((item) => ({ key: `s-${item.id}`, label: item.label, meta: item.group || 'Home', run: () => navigate(item.id) })),
-    ...cafes.map((cafe) => ({ key: `c-${cafe.vendor_id}`, label: cafe.cafe_name, meta: `Cafe #${cafe.vendor_id} · ${cafe.owner_name || ''} · ${cafe.status.replaceAll('_', ' ')}`, run: () => navigate('cafes', { vendorId: cafe.vendor_id }) })),
+    ...cafes.map((cafe) => ({ key: `c-${cafe.vendor_id}`, label: cafeLabel(cafe), meta: `Cafe #${cafe.vendor_id}${registeredName(cafe) ? ` · ${registeredName(cafe)}` : ''} · ${cafe.owner_name || ''} · ${cafe.status.replaceAll('_', ' ')}`, run: () => navigate('cafes', { vendorId: cafe.vendor_id }) })),
   ];
 
   const choose = (index: number) => { const hit = results[index]; if (hit) { hit.run(); onClose(); } };

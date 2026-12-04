@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Bell, Copy, CreditCard, FileText, KeyRound, Mail, Monitor, RotateCcw, Send, ShieldCheck, SlidersHorizontal, UserPlus, Users, WalletCards } from 'lucide-react';
-import { apiRequest, classNames } from '../lib';
+import { apiRequest, cafeLabel, classNames } from '../lib';
 import type { SectionProps } from '../shell';
 import { EmptyState, Notice, PageHeader, Pager, Pagination, Pill, SkeletonRows, Tabs, errorText, formatDate, relativeTime, useMember } from '../ui';
 import { describeChange } from './cafe-followups';
@@ -379,7 +379,7 @@ function TemplatesTab() {
   );
 }
 
-type EmailLog = { id: number; template_key?: string | null; vendor_id?: number | null; cafe_name?: string | null; recipient: string; subject: string; status: string; error?: string | null; sent_by?: string | null; created_at: string };
+type EmailLog = { id: number; template_key?: string | null; vendor_id?: number | null; cafe_name?: string | null; display_name?: string | null; recipient: string; subject: string; status: string; error?: string | null; sent_by?: string | null; created_at: string };
 
 function EmailLogTab() {
   const [rows, setRows] = useState<EmailLog[] | null>(null);
@@ -397,7 +397,7 @@ function EmailLogTab() {
         {rows === null ? <SkeletonRows rows={6} columns={5} /> : rows.map((row) => (
           <div className="cx-tr cols-emails" key={row.id}>
             <span>{formatDate(row.created_at, true)}</span>
-            <span className="cx-cell-main"><strong>{row.recipient}</strong><small>{row.cafe_name || ''}</small></span>
+            <span className="cx-cell-main"><strong>{row.recipient}</strong><small>{row.cafe_name ? cafeLabel(row) : ''}</small></span>
             <span className="cx-cell-main"><strong>{row.subject}</strong><small>{row.template_key || 'test'}</small></span>
             <span>{row.sent_by || '—'}</span>
             <span>{row.status === 'sent' ? <Pill tone="good">Sent</Pill> : <span title={row.error || ''}><Pill tone="bad">Failed</Pill></span>}</span>

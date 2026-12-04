@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { AlarmClock, Check, Mail, Plus, RotateCcw, Send } from 'lucide-react';
-import { apiRequest } from '../lib';
+import { apiRequest, cafeLabel } from '../lib';
 import { EmptyState, Notice, Pill, errorText, formatDate, relativeTime } from '../ui';
 
 export type Followup = {
@@ -10,6 +10,7 @@ export type Followup = {
   vendor_id?: number | null;
   lead_id?: number | null;
   cafe_name?: string | null;
+  display_name?: string | null;
   owner_name?: string | null;
   kind: 'document' | 'onboarding' | 'payment' | 'general';
   title: string;
@@ -113,7 +114,7 @@ export function FollowupItem({ followup, onChange, canWrite, showCafe, onOpenCaf
           <Pill tone={dueTone(followup)}>{open ? dueLabel(followup) : followup.status === 'done' ? `Done ${relativeTime(followup.completed_at)}` : 'Cancelled'}</Pill>
         </div>
         <small>
-          {showCafe && followup.cafe_name ? <><button type="button" className="cx-inline-link" onClick={() => followup.vendor_id && onOpenCafe?.(followup.vendor_id)}>{followup.cafe_name}</button> · </> : null}
+          {showCafe && followup.cafe_name ? <><button type="button" className="cx-inline-link" onClick={() => followup.vendor_id && onOpenCafe?.(followup.vendor_id)}>{cafeLabel(followup)}</button> · </> : null}
           {KIND_LABELS[followup.kind]} · {followup.channel}
           {followup.assigned_name ? ` · ${followup.assigned_name}` : ''}
           {followup.reminder_count ? ` · ${followup.reminder_count} reminder${followup.reminder_count > 1 ? 's' : ''} sent` : ''}

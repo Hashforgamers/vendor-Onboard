@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
-import { apiRequest } from '../lib';
+import { apiRequest, cafeLabel } from '../lib';
 import { Notice, PageHeader, SearchField, errorText, useDebounced, useMember } from '../ui';
 
-type Pick = { vendor_id: number; cafe_name: string; email?: string | null };
+type Pick = { vendor_id: number; cafe_name: string; display_name?: string | null; email?: string | null };
 
 export default function NewsletterSection() {
   const { can } = useMember();
@@ -60,9 +60,9 @@ export default function NewsletterSection() {
           <div className="cx-picker">
             <SearchField value={search} onChange={setSearch} placeholder="Find cafes to add" />
             {hits.length ? <ul className="cx-picker-hits">{hits.filter((h) => !selected.some((s) => s.vendor_id === h.vendor_id)).map((h) => (
-              <li key={h.vendor_id}><button type="button" onClick={() => { setSelected((rows) => [...rows, h]); setSearch(''); }}>{h.cafe_name}<small>#{h.vendor_id} · {h.email || 'No email'}</small></button></li>
+              <li key={h.vendor_id}><button type="button" onClick={() => { setSelected((rows) => [...rows, h]); setSearch(''); }}>{cafeLabel(h)}<small>#{h.vendor_id} · {h.email || 'No email'}</small></button></li>
             ))}</ul> : null}
-            <div className="cx-chips">{selected.map((v) => <span key={v.vendor_id} className="cx-chip">{v.cafe_name}<button type="button" aria-label={`Remove ${v.cafe_name}`} onClick={() => setSelected((rows) => rows.filter((r) => r.vendor_id !== v.vendor_id))}><X size={12} /></button></span>)}</div>
+            <div className="cx-chips">{selected.map((v) => <span key={v.vendor_id} className="cx-chip">{cafeLabel(v)}<button type="button" aria-label={`Remove ${cafeLabel(v)}`} onClick={() => setSelected((rows) => rows.filter((r) => r.vendor_id !== v.vendor_id))}><X size={12} /></button></span>)}</div>
           </div>
         ) : null}
         <div className="cx-form-actions">
