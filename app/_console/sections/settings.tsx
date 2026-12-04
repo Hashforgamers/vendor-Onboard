@@ -6,8 +6,9 @@ import { apiRequest, classNames } from '../lib';
 import type { SectionProps } from '../shell';
 import { EmptyState, Notice, PageHeader, Pager, Pagination, Pill, SkeletonRows, Tabs, errorText, formatDate, relativeTime, useMember } from '../ui';
 import { describeChange } from './cafe-followups';
+import EmailTemplates from '../../email-templates';
 
-type Tab = 'account' | 'team' | 'email' | 'templates' | 'email-log' | 'audit' | 'more';
+type Tab = 'account' | 'team' | 'email' | 'templates' | 'system-emails' | 'email-log' | 'audit' | 'more';
 const json = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 export default function SettingsSection({ tab, navigate }: SectionProps) {
@@ -17,6 +18,7 @@ export default function SettingsSection({ tab, navigate }: SectionProps) {
     { id: 'team', label: 'Team & roles', hidden: !can('team.manage') },
     { id: 'email', label: 'Email & reminders' },
     { id: 'templates', label: 'Email templates' },
+    { id: 'system-emails', label: 'System emails' },
     { id: 'email-log', label: 'Sent emails' },
     { id: 'audit', label: 'Audit log', hidden: !can('audit.read') },
     { id: 'more', label: 'Other settings' },
@@ -31,6 +33,7 @@ export default function SettingsSection({ tab, navigate }: SectionProps) {
       {active === 'team' ? <TeamTab /> : null}
       {active === 'email' ? <EmailTab /> : null}
       {active === 'templates' ? <TemplatesTab /> : null}
+      {active === 'system-emails' ? <EmailTemplates api={apiRequest} /> : null}
       {active === 'email-log' ? <EmailLogTab /> : null}
       {active === 'audit' ? <AuditTab /> : null}
       {active === 'more' ? <MoreTab navigate={navigate} /> : null}

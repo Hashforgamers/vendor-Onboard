@@ -58,7 +58,7 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
     label: 'Platform',
     items: [
       { id: 'kiosk', label: 'Kiosk releases', icon: Monitor },
-      { id: 'settings', label: 'Settings', icon: Settings, keywords: 'team roles email templates audit password security' },
+      { id: 'settings', label: 'Settings', icon: Settings, keywords: 'team roles email templates system emails sender deliverability audit password security' },
     ],
   },
 ];
