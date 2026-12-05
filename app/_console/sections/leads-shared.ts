@@ -101,7 +101,8 @@ export const STAGES: Array<{ id: Stage; label: string; tone: string; hint: strin
 export const OPEN_STAGES: Stage[] = ['new', 'contacted', 'qualified', 'demo_scheduled', 'onboarding'];
 export const stageMeta = (stage: Stage) => STAGES.find((item) => item.id === stage) || STAGES[0];
 
-export const FORM_STEPS = ['Email OTP', 'Cafe identity', 'Inventory & hours', 'Amenities & documents', 'Submit'];
+// Same labels as hfg-onboard services/lead_pipeline.py FORM_STEPS (3-step form + submitted).
+export const FORM_STEPS = ['Verify email', 'Find your cafe', 'Consoles & hours', 'Submit'];
 export const LOST_REASONS = ['Not interested', 'Too expensive', 'Chose another software', 'No response', 'Not a gaming cafe', 'Duplicate lead', 'Opening later'];
 
 export const CALL_OUTCOMES = [
@@ -153,10 +154,10 @@ export function whatsappTemplates(lead: Lead, sender: string) {
   const cafe = lead.cafe_name || 'your cafe';
   const me = sender ? `${sender} from Hash For Gamers` : 'the Hash For Gamers team';
   return [
-    { id: 'finish', label: 'Finish setup', text: `Hi ${name}, this is ${me}. You started setting up ${cafe} on Hash. It takes about 5 more minutes to finish: ${ONBOARDING_URL}\nCan I help with anything?` },
+    { id: 'finish', label: 'Finish setup', text: `Hi ${name}, this is ${me}. You started setting up ${cafe} on Hash. It takes about 2 minutes to finish: ${ONBOARDING_URL}\nCan I help with anything?` },
     { id: 'missed', label: 'Missed call', text: `Hi ${name}, this is ${me}. I just tried calling you about getting ${cafe} live on Hash. When is a good time to talk?` },
     { id: 'demo', label: 'Demo', text: `Hi ${name}, this is ${me}. Can I show you a 15 minute demo of Hash for ${cafe}: bookings, PC timers and daily payouts? Which time works for you?` },
-    { id: 'docs', label: 'Documents', text: `Hi ${name}, ${cafe} is almost ready on Hash. We only need your documents to switch it live. You can upload them from the onboarding form or send them here.` },
+    { id: 'docs', label: 'Documents', text: `Hi ${name}, ${cafe} is almost ready on Hash. Please upload your documents from your dashboard (My Account > Verified Documents), or send them here and we will add them for you.` },
     { id: 'blank', label: 'Blank', text: `Hi ${name}, ` },
   ];
 }
