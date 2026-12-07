@@ -5,13 +5,13 @@ import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import {
   BarChart3, Bell, BookOpenCheck, HeartHandshake, ChevronDown, ClipboardCheck, CreditCard, Gamepad2, Grid2X2, Handshake, KeyRound, LogOut, Mail, Megaphone,
-  Monitor, Package, Search, Settings, SlidersHorizontal, Store, UserRound, WalletCards,
+  Monitor, Package, Search, Settings, SlidersHorizontal, Store, TimerReset, UserRound, WalletCards,
 } from 'lucide-react';
 import { HASH_LOGO_URL, apiRequest, cafeLabel, classNames, registeredName } from './lib';
 import { Member, MemberContext, SkeletonRows, initials, useDebounced } from './ui';
 
 export type SectionId =
-  | 'overview' | 'analytics' | 'cafes' | 'leads' | 'winback' | 'approval' | 'followups'
+  | 'overview' | 'analytics' | 'cafes' | 'leads' | 'winback' | 'approval' | 'followups' | 'delay-strikes'
   | 'payments' | 'subscriptions' | 'plans'
   | 'games' | 'partners' | 'products'
   | 'whatsapp' | 'newsletter' | 'notification-context'
@@ -32,6 +32,7 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
       { id: 'winback', label: 'Win-back', icon: HeartHandshake, keywords: 'churned lost hidden comeback reactivate offer retention' },
       { id: 'approval', label: 'Verification', icon: ClipboardCheck, keywords: 'documents approval kyc review' },
       { id: 'followups', label: 'Follow-ups', icon: BookOpenCheck, keywords: 'tasks reminders chase' },
+      { id: 'delay-strikes', label: 'Delay strikes', icon: TimerReset, keywords: 'session overstay push next gamer late booking strike forgive' },
     ],
   },
   {
@@ -91,6 +92,7 @@ const sections: Record<SectionId, React.ComponentType<SectionProps>> = {
   winback: dynamic(() => import('./sections/winback'), { loading }),
   approval: dynamic(() => import('./sections/verification'), { loading }),
   followups: dynamic(() => import('./sections/followups'), { loading }),
+  'delay-strikes': dynamic(() => import('./sections/delay-strikes'), { loading }),
   payments: dynamic(() => import('./sections/payouts'), { loading }),
   subscriptions: dynamic(() => import('./sections/subscriptions'), { loading }),
   plans: dynamic(() => import('./sections/plans'), { loading }),
