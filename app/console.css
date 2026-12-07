@@ -312,6 +312,7 @@ button.cx-tr:hover { background: rgba(139, 125, 255, 0.05); }
 .cols-team { grid-template-columns: minmax(180px, 2fr) 130px 110px 110px minmax(200px, auto); }
 .cols-emails { grid-template-columns: 140px minmax(160px, 1.3fr) minmax(200px, 2fr) minmax(120px, 1fr) 90px; }
 .cols-audit { grid-template-columns: 140px minmax(150px, 1.2fr) minmax(220px, 2fr) 140px 80px; }
+.cols-strikes { grid-template-columns: minmax(200px, 2fr) 130px 90px 150px 110px 120px; }
 .cx-cell-main { display: grid; gap: 2px; min-width: 0; }
 .cx-cell-main strong { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cx-cell-main small { color: var(--cx-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
