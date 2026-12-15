@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import {
   BarChart3, Bell, BookOpenCheck, HeartHandshake, ChevronDown, ClipboardCheck, CreditCard, Gamepad2, Grid2X2, Handshake, KeyRound, LogOut, Mail, Megaphone,
-  Monitor, Package, Search, Settings, SlidersHorizontal, Store, TimerReset, UserRound, WalletCards,
+  Monitor, Package, Search, Settings, SlidersHorizontal, Store, TimerReset, Tv, UserRound, WalletCards,
 } from 'lucide-react';
 import { HASH_LOGO_URL, apiRequest, cafeLabel, classNames, registeredName } from './lib';
 import { Member, MemberContext, SkeletonRows, initials, useDebounced } from './ui';
@@ -15,7 +15,7 @@ export type SectionId =
   | 'payments' | 'subscriptions' | 'plans'
   | 'games' | 'partners' | 'products'
   | 'whatsapp' | 'newsletter' | 'notification-context'
-  | 'kiosk' | 'settings';
+  | 'kiosk' | 'tv-releases' | 'settings';
 
 type NavItem = { id: SectionId; label: string; icon: React.ComponentType<{ size?: number }>; keywords?: string };
 
@@ -63,6 +63,7 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
     label: 'Platform',
     items: [
       { id: 'kiosk', label: 'Kiosk releases', icon: Monitor },
+      { id: 'tv-releases', label: 'TV app releases', icon: Tv, keywords: 'ps tv android apk console lock update version' },
       { id: 'settings', label: 'Settings', icon: Settings, keywords: 'team roles email templates system emails sender deliverability audit password security' },
     ],
   },
@@ -75,6 +76,7 @@ export const SECTION_WRITE_PERMISSION: Partial<Record<string, string>> = {
   payments: 'money.write', subscriptions: 'money.write', plans: 'money.write',
   games: 'cafes.write', partners: 'cafes.write', products: 'cafes.write',
   whatsapp: 'settings.write', newsletter: 'settings.write', 'notification-context': 'settings.write', kiosk: 'settings.write',
+  'tv-releases': 'settings.write',
 };
 
 export const navItems = navGroups.flatMap((group) => group.items.map((item) => ({ ...item, group: group.label })));
@@ -103,6 +105,7 @@ const sections: Record<SectionId, React.ComponentType<SectionProps>> = {
   newsletter: dynamic(() => import('./sections/newsletter'), { loading }),
   'notification-context': dynamic(() => import('./sections/notifications'), { loading }),
   kiosk: dynamic(() => import('./sections/kiosk'), { loading }),
+  'tv-releases': dynamic(() => import('./sections/tv-releases'), { loading }),
   settings: dynamic(() => import('./sections/settings'), { loading }),
 };
 
