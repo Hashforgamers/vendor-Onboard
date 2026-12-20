@@ -3,6 +3,7 @@
 import type { SectionProps } from '../shell';
 import { Drawer, Pill, Tabs, useMember } from '../ui';
 import { VendorActivity, VendorFollowups } from './cafe-followups';
+import CafeDataReset from './cafe-data-reset';
 import { DocumentPreview, documentFileUrl, latestDocuments } from './verification';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -207,6 +208,8 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
               }).then(() => { setPassword(''); }))}>Reset Password</button>
             </div>
           </section> : null}
+
+          {activeTab === 'operations' ? <CafeDataReset vendorId={vendor.vendor_id} canClear={can('cafes.delete')} onCleared={onChanged} /> : null}
 
           {activeTab === 'team' ? <section className="e2e-card">
             <h3>Team Access</h3>
