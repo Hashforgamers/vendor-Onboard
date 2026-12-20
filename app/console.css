@@ -1092,3 +1092,19 @@ button.cx-funnel-stage:hover { border-color: var(--cx-border-strong); background
 .vx-parked { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 10px; background: #f6f4ff; border: 1px solid #e4defc; font-size: 12px; line-height: 1.45; color: var(--cx-muted); }
 .vx-parked svg { flex: none; margin-top: 2px; color: #6d5bd0; }
 .vx-parked .cx-link { font-size: 12px; padding: 0; }
+
+/* Cafe drawer > Operations > Clear bookings and transactions */
+.data-reset-card h3 { display: flex; align-items: center; gap: 8px; }
+.data-reset-card > p { color: var(--muted); margin: 4px 0 12px; }
+.data-reset-option { margin: 10px 0; }
+.data-reset-option label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.data-reset-option input[type="checkbox"] { width: 16px; height: 16px; flex: none; margin: 0; }
+.data-reset-review { display: grid; gap: 6px; margin-top: 8px; }
+.data-reset-review details { margin: 4px 0; }
+.data-reset-review details summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
+.data-reset-review .data-reset-confirm { display: grid; gap: 6px; margin-top: 8px; }
+.data-reset-review .data-reset-confirm input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-strong, #ccc); font: inherit; }
+.data-reset-review code { font-size: 12px; }
+.data-reset-review .muted-value { color: var(--muted); font-size: 12px; }
+.data-reset-history { margin-top: 14px; border-top: 1px solid var(--line, rgba(127,127,127,.2)); padding-top: 10px; }
+.data-reset-history h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
