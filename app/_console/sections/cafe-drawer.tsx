@@ -8,7 +8,7 @@ import { DocumentPreview, documentFileUrl, latestDocuments } from './verificatio
 
 import { useCallback, useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import { VendorRow, VendorDetail, BookingQueueRow, apiRequest, cafeLabel, registeredName, optionalApiRequest, todayIso, dateInputValue, addDaysIso, classNames, statusTone } from '../lib';
+import { PlanModel, VendorRow, VendorDetail, BookingQueueRow, apiRequest, cafeLabel, registeredName, optionalApiRequest, todayIso, dateInputValue, addDaysIso, classNames, normalizePlanModel, statusTone } from '../lib';
 
 type CafeDetailTab = 'profile' | 'documents' | 'followups' | 'operations' | 'team' | 'plan' | 'bookings' | 'notices' | 'activity';
 
@@ -31,6 +31,7 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
   const [bookingQueue, setBookingQueue] = useState<BookingQueueRow[]>([]);
   const [activeTab, setActiveTab] = useState<CafeDetailTab>('profile');
   const [previewType, setPreviewType] = useState<string | null>(null);
+  const [plans, setPlans] = useState<PlanModel[]>([]);
   const [promotionPlan, setPromotionPlan] = useState('early_onboard');
   const [manualPlan, setManualPlan] = useState(vendor.subscription?.package?.code || 'early_onboard');
   const [manualStart, setManualStart] = useState(todayIso());
@@ -59,6 +60,10 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
     void load();
   }, [load]);
 
+  useEffect(() => {
+    apiRequest<{ models?: PlanModel[] }>('admin/subscription-models').then((d) => setPlans((d.models || []).map(normalizePlanModel))).catch(() => setPlans([]));
+  }, []);
+
   const runAction = async (label: string, fn: () => Promise<void>) => {
     setError('');
     setMessage('');
@@ -75,6 +80,11 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
     if (window.confirm(prompt)) void runAction(label, fn);
   };
 
+  const planName = (code: string) => plans.find((plan) => plan.code === code)?.name || (code === 'early_onboard' ? 'Early Onboard' : code.replaceAll('_', ' '));
+  // Plans on sale, plus the free early-onboard offer. The full list also has the cafe's own plan and older ones.
+  const soldCodes = ['early_onboard', ...plans.filter((plan) => plan.enabled && !plan.legacy && plan.code !== 'early_onboard').map((plan) => plan.code)];
+  const planCodes = [...new Set([...soldCodes, ...plans.filter((plan) => plan.enabled).map((plan) => plan.code), manualPlan])];
+
   const applyManualPlan = () => {
     const body = {
       package_code: manualPlan,
@@ -84,8 +94,8 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
       period_end: manualEnd,
     };
     confirmAndRun(
-      `Apply ${manualPlan.replace('_', ' ')} from ${manualStart} to ${manualEnd}?`,
-      `Plan changed to ${manualPlan}.`,
+      `Apply ${planName(manualPlan)} from ${manualStart} to ${manualEnd}?`,
+      `Plan changed to ${planName(manualPlan)}.`,
       () => apiRequest(`admin/vendors/${vendor.vendor_id}/subscriptions/change`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -232,17 +242,17 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
             <p>{currentPlanName} · {currentPlanStatus}{currentPlanSource ? ` · ${currentPlanSource}` : ''}</p>
             {activeSubscription ? <div className="mini-row"><span>Active period</span><b>{dateInputValue(activeSubscription.period_start) || '-'} to {dateInputValue(activeSubscription.period_end) || '-'}</b></div> : null}
             <div className="form-grid-compact four">
-              <label>Plan<select value={manualPlan} onChange={(event) => setManualPlan(event.target.value)}><option value="early_onboard">Early Onboard</option><option value="base">Base</option><option value="grow">Grow</option><option value="elite">Elite</option></select></label>
+              <label>Plan<select value={manualPlan} onChange={(event) => setManualPlan(event.target.value)}>{planCodes.map((code) => <option key={code} value={code}>{planName(code)}{plans.some((plan) => plan.code === code && plan.legacy) ? ' (older plan)' : ''}</option>)}</select></label>
               <label>From<input type="date" value={manualStart} onChange={(event) => setManualStart(event.target.value)} /></label>
               <label>To<input type="date" value={manualEnd} min={manualStart || undefined} onChange={(event) => setManualEnd(event.target.value)} /></label>
               <label>Amount<input type="number" min="0" value={manualAmount} onChange={(event) => setManualAmount(event.target.value)} placeholder="0" /></label>
             </div>
             <div className="inline-actions">
               <button disabled={!manualPlan || !manualStart || !manualEnd} onClick={applyManualPlan}>Apply Period</button>
-              {['early_onboard', 'base', 'grow', 'elite'].map((code) => (
-                <button key={code} onClick={() => confirmAndRun(`Change this cafe to the ${code.replace('_', ' ')} plan?`, `Plan changed to ${code}.`, () => apiRequest(`admin/vendors/${vendor.vendor_id}/subscriptions/change`, {
+              {soldCodes.map((code) => (
+                <button key={code} onClick={() => confirmAndRun(`Change this cafe to the ${planName(code)} plan?`, `Plan changed to ${planName(code)}.`, () => apiRequest(`admin/vendors/${vendor.vendor_id}/subscriptions/change`, {
                   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ package_code: code, immediate: true }),
-                }).then(() => undefined))}>{code.replace('_', ' ')}</button>
+                }).then(() => undefined))}>{planName(code)}</button>
               ))}
               <button onClick={() => confirmAndRun('Provision the default subscription plan for this cafe?', 'Default plan provisioned.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/subscriptions/provision-default`, { method: 'POST' }).then(() => undefined))}>Default Plan</button>
             </div>
@@ -256,9 +266,9 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
           {activeTab === 'notices' ? <section className="e2e-card">
             <h3>Owner Notices</h3>
             <label>Message<textarea value={ownerMessage} onChange={(event) => setOwnerMessage(event.target.value)} placeholder="Add an optional note for the cafe owner" /></label>
-            <label>Promotion plan<select value={promotionPlan} onChange={(event) => setPromotionPlan(event.target.value)}><option value="early_onboard">Early Onboard</option><option value="base">Base</option><option value="grow">Grow</option><option value="elite">Elite</option></select></label>
+            <label>Promotion plan<select value={promotionPlan} onChange={(event) => setPromotionPlan(event.target.value)}>{soldCodes.map((code) => <option key={code} value={code}>{planName(code)}</option>)}</select></label>
             <div className="inline-actions">
-              <button onClick={() => confirmAndRun(`Send the ${promotionPlan.replace('_', ' ')} promotion to this cafe?`, 'Promotion email sent.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/notifications/promotion/early-onboard`, {
+              <button onClick={() => confirmAndRun(`Send the ${planName(promotionPlan)} promotion to this cafe?`, 'Promotion email sent.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/notifications/promotion/early-onboard`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sent_by: 'super_admin_dashboard', message: ownerMessage || undefined, package_code: promotionPlan }),
               }).then(() => undefined))}>Send Promotion</button>
               <button onClick={() => confirmAndRun('Send this deactivation notice to the cafe owner?', 'Deactivation notice sent.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/notifications/deactivation`, {

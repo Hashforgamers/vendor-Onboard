@@ -113,7 +113,8 @@ export default function WinbackDrawer({ vendorId, owners, templates, plans, chur
   const [docReason, setDocReason] = useState('');
 
   const freeTemplates = templates.filter((t) => !t.action);
-  const enabledPlans = plans.filter((p) => p.enabled);
+  // Plans no longer sold can only be offered to a cafe that was on them.
+  const enabledPlans = plans.filter((p) => p.enabled && (!p.legacy || p.code === cafe?.plan_code));
 
   const load = useCallback(async () => {
     setError('');
@@ -128,10 +129,10 @@ export default function WinbackDrawer({ vendorId, owners, templates, plans, chur
   useEffect(() => { if (!emailKey && freeTemplates.length) setEmailKey(freeTemplates[0].key); }, [freeTemplates, emailKey]);
   useEffect(() => { setPreview(null); }, [emailKey, emailInputs]);
 
-  // Offer defaults: the plan they had (or Grow), half the monthly price.
+  // Offer defaults: the plan they had (or the most popular one), half the monthly price.
   useEffect(() => {
     if (!cafe || offer.package_code || !enabledPlans.length) return;
-    const plan = enabledPlans.find((p) => p.code === cafe.plan_code) || enabledPlans.find((p) => p.code === 'grow') || enabledPlans[0];
+    const plan = enabledPlans.find((p) => p.code === cafe.plan_code) || enabledPlans.find((p) => p.popular) || enabledPlans.find((p) => p.code === 'grow') || enabledPlans[0];
     setOffer((o) => ({ ...o, package_code: plan.code, price: String(Math.round((plan.monthly || 0) / 2)) }));
   }, [cafe, enabledPlans, offer.package_code]);
 

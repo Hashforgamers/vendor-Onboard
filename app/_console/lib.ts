@@ -138,6 +138,13 @@ export type PlanModel = {
   plan_features?: string[];
   entitlements?: string[];
   extra_pc_monthly?: number;
+  tagline?: string;
+  popular?: boolean;
+  /** No longer sold to new cafes; cafes already on it can keep renewing. */
+  legacy?: boolean;
+  /** The limit covers PCs and console TVs together. Older plans count PCs only. */
+  shared_stations?: boolean;
+  sort_order?: number;
 };
 
 export type Collaborator = {
@@ -278,6 +285,15 @@ export function normalizePlanModel(plan: PlanModel): PlanModel {
     entitlements: plan.entitlements ?? ['kiosk','pricing','cafe_wallet','passes','food','analytics','tournaments','staff'],
     extra_pc_monthly: plan.extra_pc_monthly ?? 0,
   };
+}
+
+/** Price for the period against paying month by month, e.g. "33% less than monthly". */
+export function planSaving(monthly: number, price: number, months: number) {
+  const full = Number(monthly || 0) * months;
+  if (!full || !price) return '';
+  const percent = Math.round((1 - price / full) * 100);
+  if (price > full) return 'Costs more than paying monthly';
+  return percent > 0 ? `${percent}% less than monthly, ${formatMoney(price / months)} / month` : 'Same as monthly';
 }
 
 export function statusTone(status: string) {
