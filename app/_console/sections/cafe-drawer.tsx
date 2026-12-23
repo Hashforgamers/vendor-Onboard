@@ -5,6 +5,7 @@ import { Drawer, Pill, Tabs, useMember } from '../ui';
 import { VendorActivity, VendorFollowups } from './cafe-followups';
 import CafeDataReset from './cafe-data-reset';
 import CafeDevices from './cafe-devices';
+import NextCharge from './next-charge';
 import { DocumentPreview, documentFileUrl, latestDocuments } from './verification';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -13,11 +14,12 @@ import { PlanModel, VendorRow, VendorDetail, BookingQueueRow, apiRequest, cafeLa
 
 type CafeDetailTab = 'profile' | 'documents' | 'followups' | 'operations' | 'devices' | 'team' | 'plan' | 'bookings' | 'notices' | 'activity';
 
-export default function VendorDetailModal({ vendor: row, onClose, onChanged, navigate }: {
+export default function VendorDetailModal({ vendor: row, onClose, onChanged, navigate, initialTab = 'profile' }: {
   vendor: { vendor_id: number } & Partial<VendorRow>;
   onClose: () => void;
   onChanged: () => void;
   navigate?: SectionProps['navigate'];
+  initialTab?: CafeDetailTab;
 }) {
   const vendor = { cafe_name: 'Loading…', owner_name: '', status: 'pending_verification', ...row } as VendorRow;
   const { can } = useMember();
@@ -30,7 +32,7 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
   const [staffName, setStaffName] = useState('');
   const [ownerMessage, setOwnerMessage] = useState('');
   const [bookingQueue, setBookingQueue] = useState<BookingQueueRow[]>([]);
-  const [activeTab, setActiveTab] = useState<CafeDetailTab>('profile');
+  const [activeTab, setActiveTab] = useState<CafeDetailTab>(initialTab);
   const [previewType, setPreviewType] = useState<string | null>(null);
   const [plans, setPlans] = useState<PlanModel[]>([]);
   const [promotionPlan, setPromotionPlan] = useState('early_onboard');
@@ -241,10 +243,12 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
             }).then(() => { setStaffName(''); }))}>Add Staff</button>
           </section> : null}
 
+          {activeTab === 'plan' ? <NextCharge vendorId={vendor.vendor_id} cafeName={name} canChange={can('money.write')} refreshKey={detail} onChanged={() => { void load(); onChanged(); }} /> : null}
+
           {activeTab === 'plan' ? <section className="e2e-card">
             <h3>Subscription</h3>
             <p>{currentPlanName} · {currentPlanStatus}{currentPlanSource ? ` · ${currentPlanSource}` : ''}</p>
-            {activeSubscription ? <div className="mini-row"><span>Active period</span><b>{dateInputValue(activeSubscription.period_start) || '-'} to {dateInputValue(activeSubscription.period_end) || '-'}</b></div> : null}
+            {activeSubscription ? <div className="mini-row"><span>Dashboard access (with payment grace days)</span><b>{dateInputValue(activeSubscription.period_start) || '-'} to {dateInputValue(activeSubscription.period_end) || '-'}</b></div> : null}
             <div className="form-grid-compact four">
               <label>Plan<select value={manualPlan} onChange={(event) => setManualPlan(event.target.value)}>{planCodes.map((code) => <option key={code} value={code}>{planName(code)}{plans.some((plan) => plan.code === code && plan.legacy) ? ' (older plan)' : ''}</option>)}</select></label>
               <label>From<input type="date" value={manualStart} onChange={(event) => setManualStart(event.target.value)} /></label>
