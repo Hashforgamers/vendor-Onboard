@@ -1159,3 +1159,12 @@ button.cx-funnel-stage:hover { border-color: var(--cx-border-strong); background
   .cafe-bookings-filters .cx-search { flex: 1 1 100%; }
   .cafe-booking-side { justify-items: start; text-align: left; flex: 1 1 100%; }
 }
+
+/* Cafe drawer > Plan > next charge */
+.next-charge h3 { display: flex; align-items: center; gap: 8px; }
+.next-charge-date { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 4px; }
+.next-charge-date strong { font-size: 20px; }
+.next-charge-pending, .next-charge-edit { display: grid; gap: 8px; padding: 12px; margin: 10px 0; border: 1px solid var(--line, rgba(127,127,127,.2)); border-radius: 10px; }
+.next-charge-pending p, .next-charge-edit p { margin: 0; }
+.next-charge-edit label { display: grid; gap: 4px; max-width: 220px; font-size: 12px; color: var(--muted); }
+.next-charge-edit input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-strong, #ccc); font: inherit; }

@@ -1,4 +1,5 @@
 import { istToday } from '../payouts';
+import type { NextCharge } from './sections/next-charge-lib';
 
 export type ModuleId =
   | 'overview'
@@ -185,6 +186,8 @@ export type SubscriptionRow = {
   period_start?: string;
   period_end?: string;
   package?: { code?: string; name?: string; pc_limit?: number };
+  /** Null when the plan is not active; missing on an older backend. */
+  next_charge?: NextCharge | null;
 };
 
 export type BookingQueueRow = { id: number; booking_id?: number | null; console_id: number; game_id: number; user_id?: number | null; status: string; start_time?: string | null; end_time?: string | null };
