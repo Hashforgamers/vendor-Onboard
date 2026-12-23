@@ -1122,6 +1122,44 @@ button.cx-funnel-stage:hover { border-color: var(--cx-border-strong); background
 .cafe-devices-confirm { display: grid; gap: 8px; }
 .cafe-devices-confirm p { margin: 0; }
 
+/* Cafe drawer: bookings */
+.cafe-bookings { display: grid; gap: 12px; }
+.cafe-bookings > .cx-segmented { justify-self: start; }
+.cafe-bookings-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cafe-bookings-filters .cx-search { flex: 1; }
+.cafe-bookings .cx-search button, .cafe-bookings .cx-segmented button, .cafe-bookings .cx-pager button { margin: 0; }
+.cafe-bookings .cx-search button { min-height: 0; border: 0; background: none; }
+.cafe-bookings .cx-segmented button:not(.active) { border-color: transparent; background: transparent; }
+.cafe-bookings .cx-segmented button { border: 0; }
+.cafe-bookings input[type="date"], .cafe-booking-reason input { min-height: 36px; padding: 0 10px; border: 1px solid var(--cx-border-strong); border-radius: var(--cx-radius-sm); background: var(--cx-field); color: var(--cx-text); font: 400 13.5px var(--cx-font); }
+.cafe-bookings-filters > button, .cafe-booking-actions button { display: inline-flex; align-items: center; gap: 6px; }
+.cafe-bookings-empty { padding: 28px 0; text-align: center; }
+.cafe-bookings-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--cx-border); border-radius: 10px; overflow: hidden; }
+.cafe-bookings-list.loading { opacity: .6; }
+.cafe-bookings-list > li + li { border-top: 1px solid var(--cx-border); }
+.cafe-booking { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px; }
+.cafe-booking-main { display: grid; gap: 3px; flex: 1 1 260px; min-width: 0; color: var(--cx-text); font-size: 13.5px; }
+.cafe-booking-main strong { font-size: 14px; }
+.cafe-booking small, .cafe-booking-panel small { color: var(--cx-muted); font-size: 12px; overflow-wrap: anywhere; }
+.cafe-booking-side { display: grid; gap: 4px; justify-items: end; text-align: right; }
+.cafe-booking-actions { display: flex; gap: 6px; }
+.cafe-booking-panel { display: grid; gap: 10px; padding: 14px 12px; border-top: 1px dashed var(--cx-border-strong); background: rgba(var(--cx-tint), 0.03); }
+.cafe-booking-panel h4, .cafe-booking-panel p { margin: 0; }
+.cafe-booking-panel h4, .cafe-booking-panel legend { color: var(--cx-text); font-size: 13px; font-weight: 600; }
+.cafe-booking-panel h4 + input { justify-self: start; }
+.cafe-booking-panel fieldset { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
+.cafe-booking-panel legend { padding: 0; margin-bottom: 8px; }
+.cafe-booking-panel fieldset label { display: flex; align-items: flex-start; gap: 8px; color: var(--cx-text); font-size: 13.5px; cursor: pointer; }
+.cafe-booking-panel fieldset label span { display: grid; gap: 2px; }
+.cafe-booking-panel input[type="radio"] { width: 16px; height: 16px; min-height: 0; margin: 1px 0 0; flex: none; }
+.cafe-booking-reason { display: grid; gap: 6px; color: var(--cx-text); font-size: 13px; font-weight: 600; }
+.cafe-booking-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.e2e-card .cafe-booking-options button.picked { border-color: var(--cx-accent); background: var(--cx-accent-soft); color: var(--cx-on-soft); }
+@media (max-width: 640px) {
+  .cafe-bookings-filters .cx-search { flex: 1 1 100%; }
+  .cafe-booking-side { justify-items: start; text-align: left; flex: 1 1 100%; }
+}
+
 /* Cafe drawer > Plan > next charge */
 .next-charge h3 { display: flex; align-items: center; gap: 8px; }
 .next-charge-date { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 4px; }
