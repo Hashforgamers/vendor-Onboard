@@ -2,18 +2,19 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlarmClock, BadgePercent, BarChart3, CalendarClock, Columns3, HeartHandshake, MessageCircle, Phone, RefreshCcw, Rows3, ShieldAlert,
+  AlarmClock, BadgePercent, BarChart3, CalendarClock, Columns3, HeartHandshake, IndianRupee, MessageCircle, Phone, RefreshCcw, Rows3, ShieldAlert,
   Target, TrendingUp, UserRound,
 } from 'lucide-react';
 import { PlanModel, apiRequest, classNames, normalizePlanModel } from '../lib';
 import type { SectionProps } from '../shell';
 import { EmptyState, Notice, PageHeader, Pager, SearchField, Segmented, SkeletonRows, errorText, initials, relativeTime, useDebounced, useMember } from '../ui';
 import { FollowUpBadge } from './lead-drawer';
-import { formatPhone, json, percent, telHref, waHref } from './leads-shared';
+import { CafeTags } from './cafe-tags';
+import { formatPhone, json, paidText, percent, telHref, waHref } from './leads-shared';
 import WinbackDrawer, { ScoreDot, WStagePill } from './winback-drawer';
 import {
   LEFT_LABELS, LeftReason, NOT_INTERESTED_REASONS, W_OPEN, W_STAGES, WStage, WTemplate, WinbackCafe, WinbackList, WinbackStats,
-  docsText, leftText, rupees, wStageMeta, whatsappWinback,
+  docsText, isBack, isWClosed, leftText, rupees, wStageMeta, whatsappWinback,
 } from './winback-shared';
 
 type View = 'pipeline' | 'list' | 'followups' | 'insights';
@@ -75,17 +76,18 @@ function OwnerAvatar({ cafe, owners }: { cafe: WinbackCafe; owners: Owner[] }) {
 function Card({ cafe, owners, onOpen, onWhatsApp, draggable, onDragStart }: {
   cafe: WinbackCafe; owners: Owner[]; onOpen: () => void; onWhatsApp: (cafe: WinbackCafe) => void; draggable: boolean; onDragStart: (e: React.DragEvent) => void;
 }) {
-  const closed = cafe.stage === 'reactivated' || cafe.stage === 'not_interested';
+  const closed = isWClosed(cafe.stage);
   return (
     <article className={classNames('lx-card', cafe.priority === 'high' && 'high')} draggable={draggable} onDragStart={onDragStart}
       onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }} tabIndex={0} aria-label={`Open ${cafe.cafe_name}`}>
       <header><strong>{cafe.cafe_name}</strong><ScoreDot cafe={cafe} /></header>
       <small>#{cafe.vendor_id} · {[cafe.owner_name, cafe.city].filter(Boolean).join(' · ')}</small>
-      <p className={classNames('lx-card-note', cafe.stage === 'reactivated' && !cafe.hidden_again && 'good')}>
+      <p className={classNames('lx-card-note', isBack(cafe.stage) && !cafe.hidden_again && (cafe.stage === 'paid' ? 'paid' : 'good'))}>
         {cafe.stage === 'not_interested' && cafe.lost_reason ? cafe.lost_reason
-          : cafe.stage === 'reactivated' ? (cafe.hidden_again ? `Hidden again · ${leftText(cafe)}` : `Back ${relativeTime(cafe.reactivated_at)}`)
+          : isBack(cafe.stage) ? (cafe.hidden_again ? `Hidden again · ${leftText(cafe)}` : cafe.stage === 'paid' ? paidText(cafe) : `Back ${relativeTime(cafe.reactivated_at)}`)
           : `${leftText(cafe)}${cafe.plan_amount ? ` · ${rupees(cafe.plan_amount)}` : ''}`}
       </p>
+      {isBack(cafe.stage) ? <CafeTags stage={cafe.stage === 'paid' ? 'paid' : 'onboarded'} usage={cafe.usage} /> : null}
       <div className="wx-card-tags">
         {cafe.churn_reason ? <span>{cafe.churn_reason}</span> : null}
         {cafe.docs_unrecorded ? <span className="warn"><ShieldAlert size={11} /> {cafe.docs_unrecorded} docs unchecked</span> : null}
@@ -132,7 +134,7 @@ function Board({ cafes, owners, canWrite, onOpen, onMove, onWhatsApp, mobileStag
       <div className="lx-board">
         {W_STAGES.map((stage) => {
           const cards = grouped[stage.id];
-          const closed = stage.id === 'reactivated' || stage.id === 'not_interested';
+          const closed = isWClosed(stage.id);
           const visible = closed && !expanded[stage.id] ? cards.slice(0, CLOSED_COLUMN_CARDS) : cards;
           return (
             <section key={stage.id} className={classNames('lx-column', `lx-${stage.tone}`, over === stage.id && 'over', closed && 'closed', mobileStage === stage.id && 'mobile-active')}
@@ -189,7 +191,7 @@ function CafeTable({ cafes, owners, onOpen, selected, onSelect, canWrite }: {
             <span className="cx-cell-main"><strong>{leftText(c)}</strong><small>{c.churn_reason || (c.plan_amount ? `Paid ${rupees(c.plan_amount)}` : 'Reason not set')}</small></span>
             <span className={classNames('wx-docs-cell', c.docs_unrecorded ? 'warn' : c.docs_verified >= 4 ? 'good' : '')}>{docsText(c)}</span>
             <span className="cx-cell-main"><strong className={owner ? '' : 'lx-muted'}>{owner || 'Unassigned'}</strong></span>
-            <span>{c.stage === 'reactivated' || c.stage === 'not_interested' ? <span className="lx-muted">—</span> : <FollowUpBadge at={c.next_follow_up_at} />}</span>
+            <span>{isWClosed(c.stage) ? <span className="lx-muted">—</span> : <FollowUpBadge at={c.next_follow_up_at} />}</span>
           </div>
         );
       })}
@@ -397,7 +399,7 @@ export default function WinbackSection({ navigate, tab, openVendorId }: SectionP
       <PageHeader
         eyebrow="Cafes"
         title="Win-back"
-        description="Cafes that left the Hash app. Find out why, re-check their documents, send a comeback offer and get them live again."
+        description="Cafes that left the Hash app. Find out why, re-check their documents, send a comeback offer, get them live again and back on a paid plan."
         actions={<button className="cx-button ghost small" onClick={refresh} disabled={loading}><RefreshCcw size={14} className={loading ? 'spin' : ''} /> Refresh</button>}
       />
 
@@ -413,6 +415,8 @@ export default function WinbackSection({ navigate, tab, openVendorId }: SectionP
         <KpiItem icon={BadgePercent} label="Offers claimed" value={k ? `${k.offers_claimed}/${k.offers_sent}` : undefined} onClick={() => openList('offer_sent')} title="Comeback offers claimed out of sent" />
         <KpiItem icon={TrendingUp} label="Back this month" value={k?.reactivated_this_month} onClick={() => openList('reactivated')}
           title={k ? `${k.reactivated} won back in total · ${rupees(k.recovered_amount)} in plans recovered` : undefined} />
+        <KpiItem icon={IndianRupee} label="Paid this month" value={k ? k.paid_this_month ?? 0 : undefined}
+          title={k ? `${k.paid ?? 0} of ${k.reactivated} won-back cafes have paid for a plan (${percent(k.paid_rate ?? 0)})` : undefined} onClick={() => openList('paid')} />
         <KpiItem icon={Target} label="Win-back rate" value={k ? percent(k.win_back_rate, 1) : undefined} onClick={() => switchView('insights')}
           title={k ? `${percent(k.contact_rate)} contacted${k.median_days_to_win !== null ? ` · ${k.median_days_to_win}d median from leaving to back` : ''}` : undefined} />
         <KpiItem icon={ShieldAlert} label="Docs never checked" value={k?.docs_unreviewed} tone={k?.docs_unreviewed ? 'warn' : undefined}
@@ -520,7 +524,7 @@ export default function WinbackSection({ navigate, tab, openVendorId }: SectionP
               ) : <EmptyState title={empty} />}
             </section>
           ))}
-          <p className="lx-muted lx-hint"><CalendarClock size={13} /> Follow-ups are due until midnight India time. Reactivated and not interested cafes drop off this list.</p>
+          <p className="lx-muted lx-hint"><CalendarClock size={13} /> Follow-ups are due until midnight India time. Reactivated, paid and not interested cafes drop off this list.</p>
         </div>
       ) : null}
 
@@ -548,12 +552,12 @@ export default function WinbackSection({ navigate, tab, openVendorId }: SectionP
             <section className="cx-card lx-span">
               <div className="cx-card-head"><div><h2><UserRound size={15} /> Team</h2><p>Open cafes, follow-ups due and cafes won back per owner</p></div></div>
               <table className="lx-mini-table">
-                <thead><tr><th>Owner</th><th>Open</th><th>Due</th><th>Won back</th></tr></thead>
+                <thead><tr><th>Owner</th><th>Open</th><th>Due</th><th>Won back</th><th>Paid again</th></tr></thead>
                 <tbody>
                   {stats.by_owner.map((r) => (
                     <tr key={r.owner_email} onClick={() => { setOwner(r.owner_email); switchView('pipeline'); }}>
                       <td>{owners.find((o) => o.email === r.owner_email)?.name || r.owner_name || r.owner_email}</td>
-                      <td>{r.open}</td><td className={r.due ? 'lx-warn-text' : ''}>{r.due}</td><td>{r.reactivated}</td>
+                      <td>{r.open}</td><td className={r.due ? 'lx-warn-text' : ''}>{r.due}</td><td>{r.reactivated}</td><td>{r.paid ?? 0}</td>
                     </tr>
                   ))}
                 </tbody>

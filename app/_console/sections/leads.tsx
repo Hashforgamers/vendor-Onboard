@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlarmClock, BarChart3, CalendarClock, Columns3, Inbox, List, MessageCircle, Phone, RefreshCcw, Rows3, Target, TrendingUp, UserRound, UsersRound,
+  AlarmClock, BarChart3, CalendarClock, Columns3, IndianRupee, Inbox, List, MessageCircle, Phone, RefreshCcw, Rows3, Target, TrendingUp, UserRound, UsersRound,
 } from 'lucide-react';
 import { apiRequest, classNames } from '../lib';
 import type { SectionProps } from '../shell';
@@ -10,9 +10,10 @@ import {
   EmptyState, Notice, PageHeader, Pager, SearchField, Segmented, SkeletonRows, errorText, initials, relativeTime, useDebounced, useMember,
 } from '../ui';
 import LeadDrawer, { FollowUpBadge, StagePill, TemperatureDot } from './lead-drawer';
+import { CafeTags } from './cafe-tags';
 import {
-  EmailTemplate, LOST_REASONS, Lead, LeadList, LeadStats, OPEN_STAGES, Owner, STAGES, Stage, formatPhone, json, leadName, percent,
-  stageMeta, stepProgress, telHref, waHref, whatsappTemplates,
+  EmailTemplate, LOST_REASONS, Lead, LeadList, LeadStats, OPEN_STAGES, Owner, STAGES, Stage, formatPhone, json, leadName, isClosed, isWon, percent,
+  paidText, stageMeta, stepProgress, telHref, waHref, whatsappTemplates,
 } from './leads-shared';
 
 type View = 'pipeline' | 'table' | 'followups' | 'insights';
@@ -145,7 +146,7 @@ function Sources({ stats, onPick }: { stats: LeadStats | null; onPick: (source: 
   if (!stats.by_source.length) return <p className="lx-muted">No leads yet.</p>;
   return (
     <table className="lx-mini-table">
-      <thead><tr><th>Source</th><th>Leads</th><th>Won</th><th>Rate</th></tr></thead>
+      <thead><tr><th>Source</th><th>Leads</th><th>Converted</th><th>Rate</th><th>Paid</th></tr></thead>
       <tbody>
         {stats.by_source.slice(0, 12).map((row) => (
           <tr key={row.source} onClick={() => onPick(row.source)}>
@@ -153,6 +154,7 @@ function Sources({ stats, onPick }: { stats: LeadStats | null; onPick: (source: 
             <td>{row.total}</td>
             <td>{row.converted}</td>
             <td><span className="lx-rate"><b><i style={{ width: `${row.rate * 100}%` }} /></b>{percent(row.rate)}</span></td>
+            <td>{row.paid ?? 0}</td>
           </tr>
         ))}
       </tbody>
@@ -182,7 +184,7 @@ function TrendChart({ stats }: { stats: LeadStats | null }) {
 function OwnerTable({ stats, owners, onPick }: { stats: LeadStats; owners: Owner[]; onPick: (email: string) => void }) {
   return (
     <table className="lx-mini-table">
-      <thead><tr><th>Owner</th><th>Open</th><th>Due</th><th>Converted</th></tr></thead>
+      <thead><tr><th>Owner</th><th>Open</th><th>Due</th><th>Converted</th><th>Paid</th></tr></thead>
       <tbody>
         {stats.by_owner.map((row) => (
           <tr key={row.owner_email} onClick={() => onPick(row.owner_email)}>
@@ -190,6 +192,7 @@ function OwnerTable({ stats, owners, onPick }: { stats: LeadStats; owners: Owner
             <td>{row.open}</td>
             <td className={row.due ? 'lx-warn-text' : ''}>{row.due}</td>
             <td>{row.converted}</td>
+            <td>{row.paid ?? 0}</td>
           </tr>
         ))}
       </tbody>
@@ -209,7 +212,7 @@ function LeadCard({ lead, owners, onOpen, onWhatsApp, draggable, onDragStart }: 
   lead: Lead; owners: Owner[]; onOpen: () => void; onWhatsApp: (lead: Lead) => void; draggable: boolean; onDragStart: (event: React.DragEvent) => void;
 }) {
   const progress = stepProgress(lead);
-  const closed = lead.stage === 'converted' || lead.stage === 'lost';
+  const closed = isClosed(lead.stage);
   return (
     <article className={classNames('lx-card', lead.priority === 'high' && 'high')} draggable={draggable} onDragStart={onDragStart}
       onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }} tabIndex={0} aria-label={`Open ${leadName(lead)}`}>
@@ -219,7 +222,9 @@ function LeadCard({ lead, owners, onOpen, onWhatsApp, draggable, onDragStart }: 
       </header>
       <small>{[lead.cafe_name, lead.city].filter(Boolean).join(' · ') || formatPhone(lead.phone) || lead.email}</small>
       {lead.stage === 'lost' && lead.lost_reason ? <p className="lx-card-note">{lead.lost_reason}</p> : null}
-      {lead.stage === 'converted' && (lead.converted_cafe_name || lead.converted_vendor_id) ? <p className="lx-card-note good">{lead.converted_cafe_name || `Cafe #${lead.converted_vendor_id}`}</p> : null}
+      {isWon(lead.stage) && (lead.converted_cafe_name || lead.converted_vendor_id) ? <p className="lx-card-note good">{lead.converted_cafe_name || `Cafe #${lead.converted_vendor_id}`}</p> : null}
+      {lead.stage === 'paid' ? <p className="lx-card-note paid">{paidText(lead)}</p> : null}
+      <CafeTags stage={lead.stage === 'paid' ? 'paid' : 'onboarded'} usage={lead.usage} />
       <div className="lx-card-progress" title={`Form: ${progress.label}`}>
         {Array.from({ length: progress.total }).map((_, i) => <i key={i} className={i < progress.reached ? 'on' : ''} />)}
         <span>{progress.label}</span>
@@ -270,7 +275,7 @@ function Board({ leads, owners, canWrite, onOpen, onMove, onWhatsApp, truncated,
       <div className="lx-board">
         {STAGES.map((stage) => {
           const cards = grouped[stage.id];
-          const closed = stage.id === 'converted' || stage.id === 'lost';
+          const closed = isClosed(stage.id);
           const visible = closed && !expanded[stage.id] ? cards.slice(0, CLOSED_COLUMN_CARDS) : cards;
           return (
             <section key={stage.id} className={classNames('lx-column', `lx-${stage.tone}`, over === stage.id && 'over', closed && 'closed', mobileStage === stage.id && 'mobile-active')}
@@ -321,7 +326,7 @@ function LeadTable({ leads, owners, onOpen }: { leads: Lead[]; owners: Owner[]; 
             <span className="lx-stage-cell"><StagePill stage={lead.stage} /><TemperatureDot lead={lead} /></span>
             <span className="cx-progress-cell" title={progress.label}><b className={progress.reached >= progress.total ? 'done' : ''}><i style={{ width: `${(progress.reached / progress.total) * 100}%` }} /></b>{progress.reached}/{progress.total}</span>
             <span className="cx-cell-main"><strong className={owner ? '' : 'lx-muted'}>{owner || 'Unassigned'}</strong></span>
-            <span>{lead.stage === 'converted' || lead.stage === 'lost' ? <span className="lx-muted">—</span> : <FollowUpBadge at={lead.next_follow_up_at} />}</span>
+            <span>{isClosed(lead.stage) ? <span className="lx-muted">—</span> : <FollowUpBadge at={lead.next_follow_up_at} />}</span>
             <span className="cx-cell-main"><strong>{relativeTime(lead.last_activity_at || lead.updated_at)}</strong><small>{lead.utm_source || 'Direct'}</small></span>
           </button>
         );
@@ -544,7 +549,7 @@ export default function LeadsSection({ navigate, tab }: SectionProps) {
       <PageHeader
         eyebrow="Cafes"
         title="Onboarding leads"
-        description="Cafe owners who started the self-onboarding form. Call, WhatsApp or email them, set follow-ups and move them to converted."
+        description="Cafe owners who started the self-onboarding form. Call, WhatsApp or email them, set follow-ups, get them onboarded and on to their first paid plan."
         actions={<button className="cx-button ghost small" onClick={refresh} disabled={loading}><RefreshCcw size={14} className={loading ? 'spin' : ''} /> Refresh</button>}
       />
 
@@ -562,6 +567,8 @@ export default function LeadsSection({ navigate, tab }: SectionProps) {
           onClick={() => switchView('insights')} />
         <KpiItem icon={TrendingUp} label="Converted this month" value={k?.converted_this_month} delta={k ? delta(k.converted_this_month, k.converted_last_month) : null}
           title={k ? trend(k.converted_this_month, k.converted_last_month, 'month') : undefined} onClick={() => openTable('converted')} />
+        <KpiItem icon={IndianRupee} label="Paid this month" value={k ? k.paid_this_month ?? 0 : undefined} delta={k ? delta(k.paid_this_month ?? 0, k.paid_last_month ?? 0) : null}
+          title={k ? `${k.paid ?? 0} of ${k.converted} converted cafes have paid for a plan (${percent(k.paid_rate ?? 0)})` : undefined} onClick={() => openTable('paid')} />
         <KpiItem icon={UserRound} label="Unassigned" value={k?.unassigned} onClick={() => { setOwner('unassigned'); openTable('open'); }} />
       </div>
 
@@ -632,7 +639,7 @@ export default function LeadsSection({ navigate, tab }: SectionProps) {
             empty="Nothing due. Nice work." />
           <FollowupList title="Coming up" tone="accent" leads={upcoming} owners={owners} canWrite={canWrite} onOpen={(lead) => setSelected(lead.id)} onWhatsApp={openWhatsApp} onSnooze={snooze}
             empty="No upcoming follow-ups. Open a lead and set one." />
-          <p className="lx-muted lx-hint"><CalendarClock size={13} /> Follow-ups are due until midnight India time. Converted and lost leads drop off this list.</p>
+          <p className="lx-muted lx-hint"><CalendarClock size={13} /> Follow-ups are due until midnight India time. Converted, paid and lost leads drop off this list.</p>
         </div>
       ) : null}
 

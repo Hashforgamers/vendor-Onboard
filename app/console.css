@@ -711,6 +711,8 @@ button.cx-funnel-stage:hover { border-color: var(--cx-border-strong); background
 .lx-warn { --lx: #c27c00; }
 .lx-violet { --lx: #9147cf; }
 .lx-good { --lx: #138a61; }
+/* Paid: deeper than converted, so onboarded and paying cafes are easy to tell apart. */
+.lx-paid { --lx: #0a5c8a; }
 .lx-bad { --lx: #cc3a3a; }
 .lx-muted { color: var(--cx-muted); font-size: 12.5px; }
 .lx-mono { font-variant-numeric: tabular-nums; }
@@ -843,6 +845,8 @@ button.cx-funnel-stage:hover { border-color: var(--cx-border-strong); background
 .lx-card > small { color: var(--cx-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lx-card-note { margin: 0; font-size: 12px; color: var(--cx-bad); }
 .lx-card-note.good { color: var(--cx-good); font-weight: 600; }
+.lx-card-note.paid, .lx-paid-note { color: #0a5c8a; font-weight: 600; }
+.lx-paid-note { margin: 10px 0 6px; font-size: 13px; }
 .lx-card-progress { display: flex; align-items: center; gap: 3px; }
 .lx-card-progress i { flex: 1; max-width: 22px; height: 4px; border-radius: 999px; background: rgba(var(--cx-tint), 0.08); }
 .lx-card-progress i.on { background: linear-gradient(90deg, #6a5cf0, #0b9cc0); }
