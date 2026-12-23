@@ -4,13 +4,14 @@ import type { SectionProps } from '../shell';
 import { Drawer, Pill, Tabs, useMember } from '../ui';
 import { VendorActivity, VendorFollowups } from './cafe-followups';
 import CafeDataReset from './cafe-data-reset';
+import CafeDevices from './cafe-devices';
 import { DocumentPreview, documentFileUrl, latestDocuments } from './verification';
 
 import { useCallback, useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { PlanModel, VendorRow, VendorDetail, BookingQueueRow, apiRequest, cafeLabel, registeredName, optionalApiRequest, todayIso, dateInputValue, addDaysIso, classNames, normalizePlanModel, statusTone } from '../lib';
 
-type CafeDetailTab = 'profile' | 'documents' | 'followups' | 'operations' | 'team' | 'plan' | 'bookings' | 'notices' | 'activity';
+type CafeDetailTab = 'profile' | 'documents' | 'followups' | 'operations' | 'devices' | 'team' | 'plan' | 'bookings' | 'notices' | 'activity';
 
 export default function VendorDetailModal({ vendor: row, onClose, onChanged, navigate }: {
   vendor: { vendor_id: number } & Partial<VendorRow>;
@@ -124,6 +125,7 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
     { id: 'documents', label: `Documents ${verifiedDocs}/4` },
     { id: 'followups', label: 'Follow-ups' },
     { id: 'operations', label: 'Operations' },
+    { id: 'devices', label: 'Devices' },
     { id: 'team', label: 'Team' },
     { id: 'plan', label: 'Plan' },
     { id: 'bookings', label: `Bookings${bookingQueue.length ? ` (${bookingQueue.length})` : ''}` },
@@ -220,6 +222,8 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
           </section> : null}
 
           {activeTab === 'operations' ? <CafeDataReset vendorId={vendor.vendor_id} canClear={can('cafes.delete')} onCleared={onChanged} /> : null}
+
+          {activeTab === 'devices' ? <CafeDevices vendorId={vendor.vendor_id} canUnlink={can('cafes.write')} /> : null}
 
           {activeTab === 'team' ? <section className="e2e-card">
             <h3>Team Access</h3>
