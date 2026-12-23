@@ -2,15 +2,16 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { CalendarClock, Copy, RefreshCcw } from 'lucide-react';
-import { addDaysIso, apiRequest, todayIso } from '../lib';
+import { PlanModel, addDaysIso, apiRequest, todayIso } from '../lib';
 import { Pill, errorText } from '../ui';
-import { ChargeSchedule, approvalMessage, changeEffect, dayLabel, istDay, scheduleNote, scheduleTitle, timeLabel } from './next-charge-lib';
+import { ChargeSchedule, approvalMessage, changeEffect, dayLabel, istDay, rupees, scheduleNote, scheduleTitle, timeLabel } from './next-charge-lib';
+import SalesDiscountCard from './sales-discount';
 
-type Reply = { schedule: ChargeSchedule; result?: 'changed' | 'needs_approval' | 'withdrawn' };
+type Reply = { schedule: ChargeSchedule; result?: 'changed' | 'needs_approval' | 'withdrawn' | 'saved' | 'removed'; note?: string | null };
 
-/** Plan tab: when this cafe is charged next, and moving that date. */
-export default function NextCharge({ vendorId, cafeName, canChange, refreshKey, onChanged }: {
-  vendorId: number; cafeName: string; canChange: boolean; refreshKey?: unknown; onChanged?: () => void;
+/** Plan tab: when this cafe is charged next, moving that date, and any discount. */
+export default function NextCharge({ vendorId, cafeName, plans, canChange, refreshKey, onChanged }: {
+  vendorId: number; cafeName: string; plans: PlanModel[]; canChange: boolean; refreshKey?: unknown; onChanged?: () => void;
 }) {
   const [schedule, setSchedule] = useState<ChargeSchedule | null>(null);
   const [editing, setEditing] = useState(false);
@@ -43,7 +44,7 @@ export default function NextCharge({ vendorId, cafeName, canChange, refreshKey, 
       setSchedule(data.schedule);
       setEditing(false);
       if (data.result === 'changed') { setDone(`Date changed to ${dayLabel(data.schedule.next_date)}.`); onChanged?.(); }
-      if (data.result === 'withdrawn') setDone('Change cancelled. The current date stays.');
+      if (data.result === 'withdrawn') setDone('Change cancelled. Autopay stays as it is.');
     } catch (e) {
       setError(errorText(e, 'Could not change the date. Refresh and try again.'));
     } finally {
@@ -62,7 +63,7 @@ export default function NextCharge({ vendorId, cafeName, canChange, refreshKey, 
 
   const s = schedule;
   const effect = s ? changeEffect(s, day) : '';
-  return (
+  return (<>
     <section className="e2e-card next-charge">
       <h3><CalendarClock size={16} /> {s && s.mode !== 'none' ? scheduleTitle(s) : 'Next deduction'}</h3>
       {error ? <div className="action-notice bad" role="alert">{error}</div> : null}
@@ -80,7 +81,7 @@ export default function NextCharge({ vendorId, cafeName, canChange, refreshKey, 
       </> : null}
 
       {s?.pending ? <div className="next-charge-pending">
-        <p><b>Waiting for the cafe to approve {dayLabel(s.pending.date)}.</b> Until then the deduction stays on {dayLabel(s.next_date)}. The link works until {timeLabel(s.pending.approve_by)}.</p>
+        <p><b>Waiting for the cafe to approve {s.pending.amount_paise !== undefined && s.pending.amount_paise !== s.amount_paise ? `${rupees(s.pending.amount_paise)} from ` : ''}{dayLabel(s.pending.date)}.</b> Until then autopay stays at {rupees(s.amount_paise)} on {dayLabel(s.next_date)}. The link works until {timeLabel(s.pending.approve_by)}.</p>
         <div className="inline-actions">
           {s.pending.link ? <button disabled={busy} onClick={() => void copy()}><Copy size={14} /> Copy message with link</button> : null}
           {s.pending.link ? <a className="cx-button small ghost" href={s.pending.link} target="_blank" rel="noreferrer">Open link</a> : null}
@@ -100,5 +101,7 @@ export default function NextCharge({ vendorId, cafeName, canChange, refreshKey, 
         <button disabled={busy} onClick={() => void load()}><RefreshCcw size={14} /> Refresh</button>
       </div>}
     </section>
-  );
+    {s?.discount ? <SalesDiscountCard schedule={s} path={`admin/vendors/${vendorId}/subscriptions/discount`} plans={plans} canChange={canChange}
+      onReply={(next) => { setDone(''); setSchedule(next); onChanged?.(); }} /> : null}
+  </>);
 }

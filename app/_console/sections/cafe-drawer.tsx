@@ -244,7 +244,7 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
             }).then(() => { setStaffName(''); }))}>Add Staff</button>
           </section> : null}
 
-          {activeTab === 'plan' ? <NextCharge vendorId={vendor.vendor_id} cafeName={name} canChange={can('money.write')} refreshKey={detail} onChanged={() => { void load(); onChanged(); }} /> : null}
+          {activeTab === 'plan' ? <NextCharge vendorId={vendor.vendor_id} cafeName={name} plans={plans} canChange={can('money.write')} refreshKey={detail} onChanged={() => { void load(); onChanged(); }} /> : null}
 
           {activeTab === 'plan' ? <section className="e2e-card">
             <h3>Subscription</h3>
