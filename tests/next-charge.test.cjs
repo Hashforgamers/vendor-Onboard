@@ -35,3 +35,10 @@ test('the approval message carries the amount, date and link', () => {
   const text = lib.approvalMessage(s, 'EPlayy');
   assert.match(text, /₹1,499/); assert.match(text, /20 Jan 2027/); assert.match(text, /https:\/\/rzp\.io\/i\/x$/);
 });
+
+test('the All cafes list says what is paid next, when and how', () => {
+  const date = '2027-01-10T04:30:00Z';
+  assert.match(lib.chargeLine({ mode: 'autopay', date, amount_paise: 149900 }), /₹1,499 auto on 10 Jan 2027/);
+  assert.match(lib.chargeLine({ mode: 'manual', date, amount_paise: 299900 }), /₹2,999 due 10 Jan 2027/);
+  assert.match(lib.chargeLine({ mode: 'free', date, amount_paise: 0 }), /Free until 10 Jan 2027/);
+});

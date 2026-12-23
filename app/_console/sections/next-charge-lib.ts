@@ -1,4 +1,4 @@
-/** A cafe's next subscription charge: types and wording for the Plan tab and the Subscriptions list. */
+/** A cafe's next subscription charge: types and wording for the Plan tab and the All cafes list. */
 
 export type NextCharge = { mode: 'autopay' | 'manual' | 'free'; date: string | null; amount_paise: number };
 
@@ -40,11 +40,11 @@ export function timeLabel(value?: string | null) {
   return new Intl.DateTimeFormat('en-IN', { timeZone: IST, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(time);
 }
 
-/** Small line under the date in the Subscriptions list. */
-export function chargeNote(charge: NextCharge) {
-  if (charge.mode === 'autopay') return `${rupees(charge.amount_paise)} auto-deducted`;
-  if (charge.mode === 'manual') return `${rupees(charge.amount_paise)} due, no autopay`;
-  return 'Free plan ends';
+/** Line under the plan name in the All cafes list. */
+export function chargeLine(charge: NextCharge) {
+  if (charge.mode === 'autopay') return `${rupees(charge.amount_paise)} auto on ${dayLabel(charge.date)}`;
+  if (charge.mode === 'manual') return `${rupees(charge.amount_paise)} due ${dayLabel(charge.date)}`;
+  return `Free until ${dayLabel(charge.date)}`;
 }
 
 export function scheduleTitle(s: ChargeSchedule) {

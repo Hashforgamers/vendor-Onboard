@@ -5,6 +5,7 @@ import { Download, Plus, RefreshCcw, HeartHandshake } from 'lucide-react';
 import { VendorRow, apiRequest, cafeLabel, cityForVendor, registeredName, formatMoney, statusTone, todayIso } from '../lib';
 import type { SectionProps } from '../shell';
 import { EmptyState, Notice, PageHeader, Pager, Pagination, Pill, SearchField, Segmented, SkeletonRows, errorText, formatDate, initials, useDebounced, useMember } from '../ui';
+import { chargeLine, istDay } from './next-charge-lib';
 import VendorDetailModal from './cafe-drawer';
 import OnboardCafeModal from './onboard-cafe';
 
@@ -36,6 +37,7 @@ export default function CafesSection({ openVendorId, tab, navigate }: SectionPro
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<{ vendor_id: number } & Partial<VendorRow> | null>(openVendorId ? { vendor_id: openVendorId } : null);
+  const [openPlan, setOpenPlan] = useState(false);
   const [showOnboard, setShowOnboard] = useState(tab === 'new');
   const [exporting, setExporting] = useState(false);
   const debounced = useDebounced(search.trim(), 300);
@@ -85,9 +87,10 @@ export default function CafesSection({ openVendorId, tab, navigate }: SectionPro
         all.push(...(data.vendors || []));
         if (p >= data.pagination.total_pages) break;
       }
-      const lines = [['Cafe ID', 'Display name', 'Registered name', 'Owner', 'Email', 'Phone', 'City', 'Status', 'Live in app', 'Documents verified', 'Plan', 'Registered'],
+      const lines = [['Cafe ID', 'Display name', 'Registered name', 'Owner', 'Email', 'Phone', 'City', 'Status', 'Live in app', 'Documents verified', 'Plan', 'Next payment', 'Next payment (INR)', 'Autopay', 'Registered'],
         ...all.map((v) => [v.vendor_id, v.display_name?.trim() || '', v.cafe_name, v.owner_name, v.email || '', v.phone || '', cityForVendor(v), v.status, v.live_in_app ? 'yes' : (v.hidden_reason || 'no'),
-          `${v.documents?.verified || 0}/${REQUIRED_DOCUMENTS}`, v.subscription?.package?.name || '', v.created_at || ''])];
+          `${v.documents?.verified || 0}/${REQUIRED_DOCUMENTS}`, v.subscription?.package?.name || '',
+          istDay(v.subscription?.next_charge?.date), v.subscription?.next_charge ? v.subscription.next_charge.amount_paise / 100 : '', v.subscription?.next_charge ? (v.subscription.next_charge.mode === 'autopay' ? 'yes' : 'no') : '', v.created_at || ''])];
       const csv = lines.map((line) => line.map((value) => {
         let text = String(value ?? '');
         if (/^[=+@\-\t\r]/.test(text)) text = `'${text}`;
@@ -159,7 +162,7 @@ export default function CafesSection({ openVendorId, tab, navigate }: SectionPro
           {rows === null ? <SkeletonRows rows={8} columns={6} /> : rows.map((cafe) => {
             const docs = cafe.documents || { total: 0, verified: 0, pending: 0, is_fully_verified: false };
             return (
-              <button type="button" className="cx-tr cols-cafes" key={cafe.vendor_id} onClick={() => setSelected(cafe)}>
+              <button type="button" className="cx-tr cols-cafes" key={cafe.vendor_id} onClick={(e) => { setOpenPlan(Boolean((e.target as HTMLElement).closest('[data-plan]'))); setSelected(cafe); }}>
                 <span className="cx-cell-main with-avatar">
                   <i className="cx-avatar square">{initials(cafeLabel(cafe))}</i>
                   <span><strong>{cafeLabel(cafe)}</strong><small>#{cafe.vendor_id}{registeredName(cafe) ? ` · Registered as ${registeredName(cafe)}` : ''} · {cityForVendor(cafe)}</small></span>
@@ -173,7 +176,7 @@ export default function CafesSection({ openVendorId, tab, navigate }: SectionPro
                   <b className={docs.verified >= REQUIRED_DOCUMENTS ? 'done' : ''}><i style={{ width: `${Math.min(100, (docs.verified / REQUIRED_DOCUMENTS) * 100)}%` }} /></b>
                   {docs.verified}/{REQUIRED_DOCUMENTS}
                 </span>
-                <span className="cx-cell-main"><strong>{cafe.subscription?.package?.name || '—'}</strong><small>{cafe.subscription?.is_active ? 'active' : cafe.subscription?.status && cafe.subscription.status !== 'none' ? 'ended' : ''}{cafe.subscription?.amount_paid ? ` · ${formatMoney(Number(cafe.subscription.amount_paid))}` : ''}</small></span>
+                <span className="cx-cell-main cafe-plan" data-plan title="Open this cafe’s plan"><strong>{cafe.subscription?.package?.name || '—'}</strong><small>{cafe.subscription?.next_charge ? chargeLine(cafe.subscription.next_charge) : <>{cafe.subscription?.is_active ? 'active' : cafe.subscription?.status && cafe.subscription.status !== 'none' ? 'ended' : ''}{cafe.subscription?.amount_paid ? ` · ${formatMoney(Number(cafe.subscription.amount_paid))}` : ''}</>}</small></span>
                 <span>{formatDate(cafe.created_at)}</span>
               </button>
             );
@@ -188,7 +191,7 @@ export default function CafesSection({ openVendorId, tab, navigate }: SectionPro
       </section>
 
       {showOnboard ? <OnboardCafeModal onClose={() => setShowOnboard(false)} onCreated={refresh} /> : null}
-      {selected ? <VendorDetailModal vendor={selected} onClose={closeDrawer} onChanged={refresh} navigate={navigate} /> : null}
+      {selected ? <VendorDetailModal vendor={selected} initialTab={openPlan ? 'plan' : 'profile'} onClose={closeDrawer} onChanged={refresh} navigate={navigate} /> : null}
     </div>
   );
 }

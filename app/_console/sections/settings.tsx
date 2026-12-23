@@ -92,7 +92,7 @@ const ROLE_HELP: Record<string, string> = {
   owner: 'Everything, including adding other owners.',
   admin: 'Everything except managing owners.',
   operations: 'Cafes, onboarding leads, win-back, verification, follow-ups, games, partners, contracts and products. No money moves or settings.',
-  finance: 'Payouts, invoices, invoice profile, cafe subscriptions and plans. Read-only on cafes and everything else.',
+  finance: 'Payouts, invoices, invoice profile, each cafe’s plan and the plans on sale. Read-only on cafes and everything else.',
   viewer: 'Sees every page and report, except the team and audit log. Changes nothing.',
 };
 
@@ -101,7 +101,7 @@ const ROLE_HELP: Record<string, string> = {
 const AREA_ACCESS: Array<{ area: string; who: string }> = [
   { area: 'All cafes, onboarding leads, win-back, verification, follow-ups', who: 'Owner, Admin, Operations' },
   { area: 'Games, partners, partner contracts, products', who: 'Owner, Admin, Operations' },
-  { area: 'Payouts, invoices, invoice profile, cafe subscriptions, plans', who: 'Owner, Admin, Finance' },
+  { area: 'Payouts, invoices, invoice profile, a cafe’s plan, plans on sale', who: 'Owner, Admin, Finance' },
   { area: 'Payout settings (RazorpayX keys)', who: 'Owner, Admin' },
   { area: 'Email & reminders, email templates, system emails, sender settings', who: 'Owner, Admin' },
   { area: 'WhatsApp, newsletter, push notifications, kiosk releases', who: 'Owner, Admin' },
@@ -454,7 +454,7 @@ function MoreTab({ navigate }: { navigate: SectionProps['navigate'] }) {
     { title: 'WhatsApp sender', text: 'Meta account, message pack price, templates and connection checks.', icon: Mail, go: () => navigate('whatsapp') },
     { title: 'Push notifications', text: 'Context for the scheduled gamer notifications and fallback text.', icon: Bell, go: () => navigate('notification-context') },
     { title: 'Kiosk releases', text: 'The Windows kiosk installer offered to cafes.', icon: Monitor, go: () => navigate('kiosk') },
-    { title: 'Cafe subscriptions', text: 'Assign or override a cafe’s plan and period.', icon: CreditCard, go: () => navigate('subscriptions') },
+    { title: 'Cafe plans', text: 'Open a cafe, then its Plan tab, to change its plan, period or next payment date.', icon: CreditCard, go: () => navigate('cafes') },
   ];
   return (
     <div className="cx-link-grid">

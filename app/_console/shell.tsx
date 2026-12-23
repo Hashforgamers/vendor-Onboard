@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import {
-  BarChart3, Bell, BookOpenCheck, HeartHandshake, ChevronDown, ClipboardCheck, CreditCard, Gamepad2, Grid2X2, Handshake, KeyRound, LogOut, Mail, Megaphone,
+  BarChart3, Bell, BookOpenCheck, HeartHandshake, ChevronDown, ClipboardCheck, Gamepad2, Grid2X2, Handshake, KeyRound, LogOut, Mail, Megaphone,
   Monitor, Package, Search, Settings, SlidersHorizontal, Store, TimerReset, Tv, UserRound, WalletCards,
 } from 'lucide-react';
 import { HASH_LOGO_URL, apiRequest, cafeLabel, classNames, registeredName } from './lib';
@@ -12,7 +12,7 @@ import { Member, MemberContext, SkeletonRows, initials, useDebounced } from './u
 
 export type SectionId =
   | 'overview' | 'analytics' | 'cafes' | 'leads' | 'winback' | 'approval' | 'followups' | 'delay-strikes'
-  | 'payments' | 'subscriptions' | 'plans'
+  | 'payments' | 'plans'
   | 'games' | 'partners' | 'products'
   | 'whatsapp' | 'newsletter' | 'notification-context'
   | 'kiosk' | 'tv-releases' | 'settings';
@@ -27,7 +27,7 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
   {
     label: 'Cafes',
     items: [
-      { id: 'cafes', label: 'All cafes', icon: Store, keywords: 'onboarded registry vendors' },
+      { id: 'cafes', label: 'All cafes', icon: Store, keywords: 'onboarded registry vendors subscription plan next payment' },
       { id: 'leads', label: 'Onboarding leads', icon: UserRound, keywords: 'pipeline signups funnel' },
       { id: 'winback', label: 'Win-back', icon: HeartHandshake, keywords: 'churned lost hidden comeback reactivate offer retention' },
       { id: 'approval', label: 'Verification', icon: ClipboardCheck, keywords: 'documents approval kyc review' },
@@ -39,7 +39,6 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
     label: 'Revenue',
     items: [
       { id: 'payments', label: 'Payouts & invoices', icon: WalletCards, keywords: 'eod settlements utr fees invoice' },
-      { id: 'subscriptions', label: 'Cafe subscriptions', icon: CreditCard, keywords: 'billing plan' },
       { id: 'plans', label: 'Plans', icon: SlidersHorizontal, keywords: 'packages pricing' },
     ],
   },
@@ -73,7 +72,7 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
  * Pages left out are read-only (Analytics) or mix several permissions (Dashboard, Settings). */
 export const SECTION_WRITE_PERMISSION: Partial<Record<string, string>> = {
   cafes: 'cafes.write', leads: 'cafes.write', winback: 'cafes.write', approval: 'cafes.write', followups: 'cafes.write',
-  payments: 'money.write', subscriptions: 'money.write', plans: 'money.write',
+  payments: 'money.write', plans: 'money.write',
   games: 'cafes.write', partners: 'cafes.write', products: 'cafes.write',
   whatsapp: 'settings.write', newsletter: 'settings.write', 'notification-context': 'settings.write', kiosk: 'settings.write',
   'tv-releases': 'settings.write',
@@ -82,7 +81,7 @@ export const SECTION_WRITE_PERMISSION: Partial<Record<string, string>> = {
 export const navItems = navGroups.flatMap((group) => group.items.map((item) => ({ ...item, group: group.label })));
 const SECTION_IDS = new Set<string>(navItems.map((item) => item.id));
 // Old links keep working.
-const ALIASES: Record<string, SectionId> = { 'win-back': 'winback', payouts: 'payments', verification: 'approval', 'cafe-payouts': 'payments' };
+const ALIASES: Record<string, SectionId> = { 'win-back': 'winback', payouts: 'payments', verification: 'approval', 'cafe-payouts': 'payments', subscriptions: 'cafes' };
 
 const loading = () => <div className="cx-section-loading"><SkeletonRows rows={5} columns={4} /></div>;
 // Each section is its own chunk and loads its own data only when opened.
@@ -96,7 +95,6 @@ const sections: Record<SectionId, React.ComponentType<SectionProps>> = {
   followups: dynamic(() => import('./sections/followups'), { loading }),
   'delay-strikes': dynamic(() => import('./sections/delay-strikes'), { loading }),
   payments: dynamic(() => import('./sections/payouts'), { loading }),
-  subscriptions: dynamic(() => import('./sections/subscriptions'), { loading }),
   plans: dynamic(() => import('./sections/plans'), { loading }),
   games: dynamic(() => import('./sections/games'), { loading }),
   partners: dynamic(() => import('./sections/partners'), { loading }),

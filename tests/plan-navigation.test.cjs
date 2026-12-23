@@ -5,11 +5,13 @@ function declaration(source,name){const tree=ts.createSourceFile('x.tsx',source,
 
 test('every section is in the grouped sidebar, lazy-loaded, and old links still resolve',()=>{
  const groups=declaration(shell,'navGroups');
- for(const [id,label] of [['plans','Plans'],['subscriptions','Cafe subscriptions'],['payments','Payouts & invoices'],['approval','Verification'],['followups','Follow-ups'],['settings','Settings'],['leads','Onboarding leads']]){
+ for(const [id,label] of [['plans','Plans'],['payments','Payouts & invoices'],['approval','Verification'],['followups','Follow-ups'],['settings','Settings'],['leads','Onboarding leads']]){
   assert.match(groups,new RegExp(`id: '${id}', label: '${label.replace(/[&]/g,'\\$&')}'`));
   assert.match(shell,new RegExp(`'?${id}'?: dynamic\\(\\(\\) => import\\('\\./sections/`));
  }
  assert.match(shell,/payouts: 'payments'/);
+ // Cafe subscriptions was removed: each cafe's plan is in All cafes.
+ assert.match(shell,/subscriptions: 'cafes'/);assert.doesNotMatch(groups,/id: 'subscriptions'/);
  assert.match(declaration(shell,'ConsoleShell'),/navGroups\.map/);
 });
 

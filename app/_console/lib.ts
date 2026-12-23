@@ -13,7 +13,6 @@ export type ModuleId =
   | 'bookings'
   | 'payments'
   | 'analytics'
-  | 'subscriptions'
   | 'plans'
   | 'partners'
   | 'products'
@@ -53,6 +52,8 @@ export type VendorRow = {
     period_end?: string | null;
     set_by?: string;
     set_by_super_admin?: boolean;
+    /** Null when the plan is not active; missing on an older backend. */
+    next_charge?: NextCharge | null;
   };
   team_access?: { total: number; active: number };
   deactivation_notifications?: {
@@ -170,24 +171,6 @@ export type CollaboratorProduct = {
   status: string;
   description?: string;
   sku?: string;
-};
-
-export type SubscriptionRow = {
-  id: number;
-  vendor_id: number;
-  cafe_name: string;
-  display_name?: string | null;
-  owner_name: string;
-  status: string;
-  is_active?: boolean;
-  set_by?: string;
-  set_by_super_admin?: boolean;
-  amount_paid: number;
-  period_start?: string;
-  period_end?: string;
-  package?: { code?: string; name?: string; pc_limit?: number };
-  /** Null when the plan is not active; missing on an older backend. */
-  next_charge?: NextCharge | null;
 };
 
 export type BookingQueueRow = { id: number; booking_id?: number | null; console_id: number; game_id: number; user_id?: number | null; status: string; start_time?: string | null; end_time?: string | null };
