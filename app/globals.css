@@ -1487,12 +1487,6 @@ h1 {
   resize: vertical;
 }
 
-.plan-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 12px;
-}
-
 .toggle-label {
   display: flex !important;
   align-items: center;
@@ -2939,24 +2933,6 @@ input::placeholder, textarea::placeholder { color: #98a2b3; }
   .overview-stack .bar-row { grid-template-columns: minmax(90px, 130px) minmax(60px, 1fr) 24px; }
 }
 
-/* Keep plan controls within the content column, including narrow screens. */
-.plans-page, .plans-page .e2e-card, .plans-page .plan-grid { min-width: 0; }
-.plans-page .plan-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
-.plans-page .form-grid-compact { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
-.plans-page label { min-width: 0; }
-.plans-page input, .plans-page select, .plans-page textarea { max-width: 100%; box-sizing: border-box; }
-.plans-page .hero-row, .plans-page .mini-row { flex-wrap: wrap; }
-.plans-page .plan-features { min-inline-size: 0; margin: 16px 0; padding: 12px; border: 1px solid var(--line-strong); border-radius: 8px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px; }
-.plans-page .form-grid-compact { margin-bottom: 12px; }
-.plans-page .form-grid-compact label { align-content: start; }
-.plans-page .plan-descriptions label { display: grid; gap: 6px; margin-bottom: 12px; color: var(--muted); font-size: 12px; }
-.plans-page .plan-descriptions textarea { width: 100%; min-height: 120px; padding: 10px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--text); font: inherit; font-size: 14px; }
-.plans-page .plan-features legend { padding: 0 6px; font-weight: 600; }
-.plans-page .plan-features label { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text); }
-.plans-page .plan-features input { width: 18px; height: 18px; flex: 0 0 18px; margin: 0; }
-.plans-page .action-notice { color: #164e63; background: #ecfeff; border-color: #67e8f9; overflow-wrap: anywhere; }
-.plans-page .action-notice.bad { color: #991b1b; background: #fef2f2; border-color: #fca5a5; }
-.plans-page .action-notice.good { color: #166534; background: #f0fdf4; border-color: #86efac; }
 
 /* Subscription overview: reveal provisioning fields only when managing a cafe. */
 .subscription-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: 16px; }
@@ -2971,19 +2947,9 @@ input::placeholder, textarea::placeholder { color: #98a2b3; }
 .subscription-editor p { color: var(--muted); font-size: 13px; }
 .subscription-editor .subscription-period-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 .subscription-editor .subscription-period-controls label { flex: 1; min-width: 140px; }
-.plans-page .plan-grid { grid-template-columns: minmax(0, 1fr); }
-.plan-list-item summary { cursor: pointer; list-style: none; position: relative; padding-right: 140px; }
-.plan-list-item summary::-webkit-details-marker { display: none; }
-.plan-list-item summary:focus-visible { outline: 2px solid #7184f5; outline-offset: 6px; }
-.plan-list-item summary h3 { margin: 0; }
-.plan-summary { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
-.plan-edit-hint { position: absolute; right: 0; top: 50%; transform: translateY(-50%); color: #3546a8; font-size: 13px; }
-.plan-list-item[open] summary { padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
 @media (max-width: 800px) {
   .subscriptions-page .subscription-table .ops-head { display: none; }
   .subscriptions-page .subscription-table .ops-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
-  .plan-list-item summary { padding-right: 0; }
-  .plan-edit-hint { position: static; display: block; transform: none; margin-top: 12px; }
 }
 
 /* Fit subscription content to its column without a nested horizontal scroller. */

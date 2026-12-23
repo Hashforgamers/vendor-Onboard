@@ -1130,3 +1130,47 @@ button.cx-funnel-stage:hover { border-color: var(--cx-border-strong); background
 .next-charge-pending p, .next-charge-edit p { margin: 0; }
 .next-charge-edit label { display: grid; gap: 4px; max-width: 220px; font-size: 12px; color: var(--muted); }
 .next-charge-edit input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-strong, #ccc); font: inherit; }
+
+/* Revenue > Plans */
+.plans-group { display: grid; gap: 10px; min-width: 0; }
+.plans-group > h2 { margin: 6px 0 0; font-size: 15px; font-weight: 650; }
+.plans-group > h2 small { margin-left: 8px; font-size: 13px; font-weight: 400; color: var(--cx-muted); }
+.plans-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 14px; }
+.plans-card { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border: 1px solid var(--cx-border); border-radius: var(--cx-radius); background: var(--cx-card); box-shadow: var(--cx-shadow); min-width: 0; }
+.plans-card.popular { border-color: var(--cx-accent); }
+.plans-card header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; }
+.plans-card h3 { margin: 0; font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
+.plans-card > p { margin: -6px 0 0; color: var(--cx-muted); font-size: 13px; }
+.plans-price { display: flex; align-items: baseline; gap: 6px; color: var(--cx-muted); font-size: 13px; }
+.plans-price strong { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; color: var(--cx-text); }
+.plans-card dl { display: grid; gap: 6px; margin: 0; padding: 12px 0; border: 1px solid var(--cx-border); border-width: 1px 0; font-size: 13px; }
+.plans-card dl > div { display: flex; justify-content: space-between; gap: 12px; }
+.plans-card dt { color: var(--cx-muted); }
+.plans-card dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.plans-card ul { flex: 1; align-content: start; display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.plans-card li { display: flex; align-items: center; gap: 8px; }
+.plans-card li svg { flex: none; color: var(--cx-good); }
+.plans-card li.off, .plans-card li.off svg { color: var(--cx-subtle); }
+.plans-card > .cx-button { justify-content: center; }
+.cols-plans { grid-template-columns: minmax(160px, 2fr) 1fr 1fr 1fr 1fr 50px; font-variant-numeric: tabular-nums; }
+.cols-plans strong { font-size: 13.5px; font-weight: 600; }
+.plans-phone { display: none; font-style: normal; color: var(--cx-muted); }
+.plans-options { display: grid; gap: 8px; }
+.plans-options label, .plans-features label { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--cx-border-strong); border-radius: var(--cx-radius-sm); font-size: 13px; cursor: pointer; }
+.plans-options label.active, .plans-features label.active { border-color: var(--cx-accent); background: var(--cx-accent-soft); }
+.plans-options input, .plans-features input { width: 16px; height: 16px; flex: none; margin: 0; accent-color: var(--cx-accent); }
+.plans-options span { display: grid; gap: 2px; }
+.plans-options small { color: var(--cx-muted); font-size: 12px; }
+.plans-features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cx-drawer .cx-field { align-content: start; }
+.cx-drawer .cx-field small { font-size: 12px; font-weight: 400; }
+.plans-more summary { cursor: pointer; font-size: 15px; font-weight: 650; }
+.plans-more[open] > :not(summary) { margin-top: 14px; }
+.plans-footer { position: sticky; bottom: -32px; display: grid; gap: 10px; margin: 0 -24px -32px; padding: 12px 24px; border-top: 1px solid var(--cx-border); background: var(--cx-surface); z-index: 2; }
+.plans-footer .cx-button { min-height: 36px; padding: 0 14px; font-size: 13px; }
+.plans-footer .plans-delete { margin-right: auto; }
+.plans-footer .cx-button.danger { color: #fff; background: var(--cx-bad); border-color: transparent; }
+.plans-footer .cx-button.danger-ghost { color: var(--cx-bad); }
+.plans-footer .cx-button:disabled { opacity: 0.5; cursor: not-allowed; }
+@media (max-width: 980px) { .plans-phone { display: inline; } }
+@media (max-width: 480px) { .plans-features { grid-template-columns: minmax(0, 1fr); } }

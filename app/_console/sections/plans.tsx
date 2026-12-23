@@ -1,113 +1,227 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Check, Minus, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { PlanModel, apiRequest, classNames, formatMoney, normalizePlanModel, planSaving } from '../lib';
-import { useMember } from '../ui';
+import { Drawer, EmptyState, Notice, PageHeader, Pill, SkeletonRows, errorText, useMember } from '../ui';
+import { Availability, PLAN_FEATURES, PLAN_FEATURE_LABELS, availabilityOf, groupPlans, newPlan, planCode, planProblem, withAvailability } from './plans-lib';
 
-const PLAN_FEATURE_LABELS: Record<string, string> = {
-  kiosk: 'PC kiosk', pricing: 'Console pricing', cafe_wallet: 'Cafe wallet',
-  passes: 'Pass management', food: 'Extra Services', analytics: 'Reports & analytics',
-  tournaments: 'Tournaments', staff: 'Staff management',
-  insights: 'Owner analytics & growth coach', marketing: 'Instagram & Meta ads',
-};
-const PLAN_FEATURES = Object.keys(PLAN_FEATURE_LABELS);
-const unitName = (plan: Pick<PlanModel, 'shared_stations'>) => (plan.shared_stations ? 'Stations (PCs + console TVs)' : 'PCs');
+const AVAILABILITY: Array<{ id: Availability; label: string; hint: string }> = [
+  { id: 'sale', label: 'On sale', hint: 'Every cafe can see and buy it.' },
+  { id: 'existing', label: 'Existing cafes only', hint: 'Cafes already on it can renew. New cafes do not see it.' },
+  { id: 'hidden', label: 'Hidden', hint: 'Nobody can buy or renew it. Cafes on it keep it until their period ends.' },
+];
+const limitText = (plan: PlanModel) => `${plan.pc_limit} ${plan.shared_stations ? 'stations' : 'PCs'}`;
 
 export default function PlanModelsPage() {
-  const emptyPlan = { code: '', name: '', enabled: false, pc_limit: 0, monthly: 0, quarterly: 0, yearly: 0, features: [] as string[], extra_pc_monthly: 0, entitlements: [] as string[], tagline: '', popular: false, shared_stations: true };
   const editable = useMember().can('money.write');
-  const [planTab, setPlanTab] = useState<'list' | 'create'>('list');
-  const [plans, setPlans] = useState<PlanModel[]>([]);
-  const [newPlan, setNewPlan] = useState(emptyPlan);
-  const [newFeatures, setNewFeatures] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [plans, setPlans] = useState<PlanModel[] | null>(null);
+  const [editing, setEditing] = useState<{ plan: PlanModel; isNew: boolean } | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    setLoading(true); setError('');
-    try { setPlans(((await apiRequest<{ models?: PlanModel[] }>('admin/subscription-models')).models || []).map(normalizePlanModel)); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Unable to load plan models.'); }
-    finally { setLoading(false); }
+    try {
+      const data = await apiRequest<{ models?: PlanModel[] }>('admin/subscription-models');
+      setPlans((data.models || []).map(normalizePlanModel)); setError('');
+    } catch (e) { setError(errorText(e, 'Could not load the plans.')); }
   }, []);
-
   useEffect(() => { void load(); }, [load]);
 
-  const update = (code: string, key: keyof PlanModel, value: string | boolean) => setPlans((rows) => rows.map((plan) => plan.code === code ? { ...plan, [key]: typeof value === 'string' && ['pc_limit', 'monthly', 'quarterly', 'yearly', 'extra_pc_monthly', 'sort_order'].includes(key) ? Number(value || 0) : value } : plan));
-  const updateFeatures = (code: string, value: string) => setPlans((rows) => rows.map((plan) => plan.code === code ? { ...plan, features: value.split('\n').map((item) => item.trim()).filter(Boolean) } : plan));
-  const normalizePlanCode = (value: string) => value.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
-
-  const addPlan = () => {
-    setError('');
-    const code = normalizePlanCode(newPlan.code);
-    if (!code || !newPlan.name.trim()) {
-      setError('Plan code and name are required.');
-      return;
-    }
-    if (plans.some((plan) => plan.code === code)) {
-      setError('A plan with this code already exists.');
-      return;
-    }
-    setPlans((rows) => [...rows, { ...newPlan, code, name: newPlan.name.trim(), features: newFeatures.split('\n').map((item) => item.trim()).filter(Boolean) }]);
-    setNewPlan(emptyPlan);
-    setNewFeatures('');
-    setPlanTab('list');
-    setMessage('Plan added to the list. Select Save all plans to save your changes.');
-  };
-
-  const save = async () => {
-    setMessage(''); setError('');
-    try {
-      await apiRequest('admin/subscription-models', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ models: plans }) });
-      setMessage('Plans saved. Active packages are now available for cafes to purchase; drafts remain hidden.');
-      await load();
-    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to save plan models.'); }
-  };
-
-  const removePlan = async (plan: PlanModel) => {
-    setMessage(''); setError('');
-    if (!window.confirm(`Delete ${plan.name}? Plans with subscription history will be marked inactive instead.`)) return;
-    try {
-      const result = await apiRequest<{ models?: PlanModel[]; message?: string; deactivated?: boolean }>(`admin/subscription-models/${encodeURIComponent(plan.code)}`, { method: 'DELETE' });
-      setPlans((result.models || []).map(normalizePlanModel));
-      setMessage(result.message || (result.deactivated ? 'Plan marked inactive.' : 'Plan deleted.'));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unable to delete plan.');
-    }
-  };
+  const groups = useMemo(() => groupPlans(plans || []), [plans]);
+  const close = useCallback(() => setEditing(null), []);
+  const open = (plan: PlanModel) => { setMessage(''); setEditing({ plan, isNew: false }); };
+  const create = () => { setMessage(''); setEditing({ plan: newPlan(plans || []), isNew: true }); };
+  const done = (models: PlanModel[], text: string) => { setPlans(models.map(normalizePlanModel)); setMessage(text); setError(''); setEditing(null); };
 
   return (
-    <section className="page-stack plans-page">
-      <div className="hero-row compact-hero"><div><h1>Subscription Plans</h1><p>Design packages, set prices, choose dashboard features, then activate them for cafes to purchase.</p></div><div className="inline-actions">{planTab === 'list' && <><button disabled={loading} onClick={load}>Refresh</button>{editable ? <button className="action-button primary" disabled={loading || !plans.length} onClick={() => void save()}>Save all plans</button> : null}</>}</div></div>
-      <nav className="tabs-row" aria-label="Subscription sections">
-        <button type="button" className={planTab === 'list' ? 'active' : ''} aria-pressed={planTab === 'list'} onClick={() => setPlanTab('list')}>Plan listing</button>
-        {editable ? <button type="button" className={planTab === 'create' ? 'active' : ''} aria-pressed={planTab === 'create'} onClick={() => setPlanTab('create')}>Create plan</button> : null}
-      </nav>
-      {!editable ? <div className="action-notice">Your role can view plans. Changing prices or features needs a Finance, Admin or Owner account.</div> : null}
-      {message ? <div className="action-notice good">{message}</div> : null}{error ? <div className="action-notice bad">{error}</div> : null}
-      {planTab === 'create' && editable && <>
-      <div className="action-notice">Create a base package and higher-priced packages with Extra Services or Tournaments enabled. The prices below are the total package prices, not automatic per-feature surcharges. Draft plans are hidden from cafes. Activate and save a plan to publish it.</div>
-      <section className="e2e-card">
-        <div className="mini-row"><h3>Create Plan</h3><button onClick={addPlan}>Add to plan listing</button></div>
-        <div className="form-grid-compact four">
-          <label>Code<input value={newPlan.code} onChange={(e) => setNewPlan((plan) => ({ ...plan, code: normalizePlanCode(e.target.value) }))} placeholder="custom_plan" /></label>
-          <label>Name<input value={newPlan.name} onChange={(e) => setNewPlan((plan) => ({ ...plan, name: e.target.value }))} placeholder="Custom Plan" /></label>
-          <label>{unitName(newPlan)}<input type="number" min="0" value={newPlan.pc_limit} onChange={(e) => setNewPlan((plan) => ({ ...plan, pc_limit: Number(e.target.value || 0) }))} /></label>
-          <label>Status<select value={newPlan.enabled ? 'active' : 'inactive'} onChange={(e) => setNewPlan((plan) => ({ ...plan, enabled: e.target.value === 'active' }))}><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
-          <label>Monthly<input type="number" min="0" value={newPlan.monthly} onChange={(e) => setNewPlan((plan) => ({ ...plan, monthly: Number(e.target.value || 0) }))} /></label>
-          <label>Quarterly<input type="number" min="0" value={newPlan.quarterly} onChange={(e) => setNewPlan((plan) => ({ ...plan, quarterly: Number(e.target.value || 0) }))} /><small>{planSaving(newPlan.monthly, newPlan.quarterly, 3)}</small></label>
-          <label>Yearly<input type="number" min="0" value={newPlan.yearly} onChange={(e) => setNewPlan((plan) => ({ ...plan, yearly: Number(e.target.value || 0) }))} /><small>{planSaving(newPlan.monthly, newPlan.yearly, 12)}</small></label>
-        </div>
-        <label>Tagline<input maxLength={120} value={newPlan.tagline} onChange={(e) => setNewPlan((plan) => ({ ...plan, tagline: e.target.value }))} placeholder="For busy cafes that want regulars" /></label>
-        <label>Extra station price / month (INR)<input type="number" min="0" step="0.01" value={newPlan.extra_pc_monthly} onChange={e=>setNewPlan(plan=>({...plan,extra_pc_monthly:Number(e.target.value)}))}/></label>
-        <fieldset className="plan-features"><legend>Dashboard features included</legend>{PLAN_FEATURES.map(feature=><label key={feature}><input type="checkbox" checked={newPlan.entitlements.includes(feature)} onChange={e=>setNewPlan(plan=>({...plan,entitlements:e.target.checked?[...plan.entitlements,feature]:plan.entitlements.filter(f=>f!==feature)}))}/>{PLAN_FEATURE_LABELS[feature] || feature}</label>)}</fieldset>
-        <label>Feature descriptions<textarea value={newFeatures} onChange={(e) => setNewFeatures(e.target.value)} placeholder="One feature per line" /></label>
-      </section>
+    <div className="cx-stack">
+      <PageHeader title="Plans" actions={editable && plans ? <button type="button" className="cx-button primary" onClick={create}><Plus size={15} /> New plan</button> : null} />
+      {!editable ? <Notice>Your role can view plans. Changing them needs a Finance, Admin or Owner account.</Notice> : null}
+      <Notice tone="good" onClose={() => setMessage('')}>{message}</Notice>
+      {error ? <Notice tone="bad">{error} <button type="button" className="cx-inline-link" onClick={() => void load()}>Try again</button></Notice> : null}
+
+      {!plans ? (error ? null : <section className="cx-card flush"><SkeletonRows rows={5} columns={4} /></section>) : <>
+        <section className="plans-group">
+          <h2>On sale <small>What cafes see when they choose a plan</small></h2>
+          {groups.sale.length ? (
+            <div className="plans-cards">{groups.sale.map((plan) => <PlanCard key={plan.code} plan={plan} editable={editable} onOpen={() => open(plan)} />)}</div>
+          ) : (
+            <div className="cx-card"><EmptyState title="No plan is on sale">Cafes cannot buy a subscription until a plan is on sale.</EmptyState></div>
+          )}
+        </section>
+        <PlanTable title="Existing cafes only" note="Not sold to new cafes" plans={groups.existing} onOpen={open} editable={editable} />
+        <PlanTable title="Hidden" note="Drafts and plans you switched off" plans={groups.hidden} onOpen={open} editable={editable} />
       </>}
-      {planTab === 'list' && <>
-      {loading ? <p role="status">Loading plans...</p> : !error && !plans.length ? <section className="e2e-card"><p>No subscription plans yet.</p>{editable ? <button className="action-button primary" onClick={() => setPlanTab('create')}>Create your first plan</button> : null}</section> : null}
-      <div className="plan-grid">{plans.map((plan) => <details className="e2e-card plan-list-item" key={plan.code}><summary><div className="mini-row"><h3>{plan.name}</h3><b className={classNames('status-pill', !plan.enabled ? 'bad' : plan.legacy ? 'neutral' : 'good')}>{plan.popular ? '★ ' : ''}{!plan.enabled ? 'Draft / inactive' : plan.legacy ? 'Existing cafes only' : 'Active — available to cafes'}</b></div><p className="plan-summary">{plan.pc_limit} {plan.shared_stations ? 'stations' : 'PCs'} · {formatMoney(Number(plan.monthly || 0), '₹')} / month · {formatMoney(Number(plan.yearly || 0), '₹')} / year · {(plan.entitlements || []).length} features</p><span className="plan-edit-hint">{editable ? 'View & edit plan' : 'View plan'}</span></summary><fieldset className="cx-fieldset-plain" disabled={!editable}><div className="form-grid-compact two"><label>Name<input value={plan.name} onChange={(e) => update(plan.code, 'name', e.target.value)} /></label><label>Status<select value={plan.enabled ? 'active' : 'inactive'} onChange={(e) => update(plan.code, 'enabled', e.target.value === 'active')}><option value="inactive">Draft / inactive — hidden</option><option value="active">Active — available to cafes</option></select></label></div><small>{plan.code}</small><div className="form-grid-compact two"><label>Tagline<input maxLength={120} value={plan.tagline || ''} onChange={(e) => update(plan.code, 'tagline', e.target.value)} /></label><label>Position in the list<input type="number" value={plan.sort_order ?? 0} onChange={(e) => update(plan.code, 'sort_order', e.target.value)} /></label></div><div className="plan-features"><label><input type="checkbox" checked={Boolean(plan.popular)} onChange={(e) => update(plan.code, 'popular', e.target.checked)} />Show “Most popular”</label><label><input type="checkbox" checked={Boolean(plan.legacy)} onChange={(e) => update(plan.code, 'legacy', e.target.checked)} />Existing cafes only (not sold to new cafes)</label></div><div className="form-grid-compact four"><label>{unitName(plan)}<input type="number" min="0" value={plan.pc_limit} onChange={(e) => update(plan.code, 'pc_limit', e.target.value)} /></label><label>Monthly<input type="number" min="0" value={plan.monthly} onChange={(e) => update(plan.code, 'monthly', e.target.value)} /></label><label>Quarterly<input type="number" min="0" value={plan.quarterly} onChange={(e) => update(plan.code, 'quarterly', e.target.value)} /><small>{planSaving(plan.monthly, plan.quarterly, 3)}</small></label><label>Yearly<input type="number" min="0" value={plan.yearly} onChange={(e) => update(plan.code, 'yearly', e.target.value)} /><small>{planSaving(plan.monthly, plan.yearly, 12)}</small></label></div><div className="form-grid-compact two"><label>Extra station price / month (INR)<input type="number" min="0" step="0.01" value={plan.extra_pc_monthly||0} onChange={e=>update(plan.code,'extra_pc_monthly',e.target.value)}/></label></div><fieldset className="plan-features"><legend>Dashboard features included</legend>{PLAN_FEATURES.map(feature=><label key={feature}><input type="checkbox" checked={(plan.entitlements||[]).includes(feature)} onChange={e=>setPlans(rows=>rows.map(p=>p.code===plan.code?{...p,entitlements:e.target.checked?[...(p.entitlements||[]),feature]:(p.entitlements||[]).filter(f=>f!==feature)}:p))}/>{PLAN_FEATURE_LABELS[feature] || feature}</label>)}</fieldset><div className="plan-descriptions"><label>Feature descriptions, one per line<textarea value={(plan.features || []).join('\n')} onChange={(e) => updateFeatures(plan.code, e.target.value)} /></label></div>{editable ? <div className="inline-actions"><button onClick={() => void save()}>Save</button><button className="danger" onClick={() => void removePlan(plan)}>Delete</button></div> : null}</fieldset></details>)}</div>
-      </>}
+
+      {editing ? <PlanEditor key={editing.plan.code || 'new'} {...editing} plans={plans || []} editable={editable} onClose={close} onDone={done} /> : null}
+    </div>
+  );
+}
+
+function PlanCard({ plan, editable, onOpen }: { plan: PlanModel; editable: boolean; onOpen: () => void }) {
+  const included = plan.entitlements || [];
+  return (
+    <article className={classNames('plans-card', plan.popular && 'popular')}>
+      <header>
+        <h3>{plan.name}</h3>
+        {plan.popular ? <Pill tone="accent"><Star size={11} /> Most popular</Pill> : null}
+      </header>
+      {plan.tagline ? <p>{plan.tagline}</p> : null}
+      <div className="plans-price"><strong>{formatMoney(plan.monthly)}</strong><span>/ month</span></div>
+      <dl>
+        <div><dt>3 months</dt><dd>{formatMoney(plan.quarterly)}</dd></div>
+        <div><dt>Yearly</dt><dd>{formatMoney(plan.yearly)}</dd></div>
+        <div><dt>Includes</dt><dd>{limitText(plan)}</dd></div>
+        <div><dt>Each extra</dt><dd>{plan.extra_pc_monthly ? `${formatMoney(plan.extra_pc_monthly)} / month` : '—'}</dd></div>
+      </dl>
+      <ul aria-label="Dashboard features">
+        {PLAN_FEATURES.map((key) => {
+          const on = included.includes(key);
+          return <li key={key} className={on ? '' : 'off'}>{on ? <Check size={14} aria-label="Included" /> : <Minus size={14} aria-label="Not included" />}{PLAN_FEATURE_LABELS[key]}</li>;
+        })}
+      </ul>
+      <button type="button" className="cx-button" onClick={onOpen} aria-label={`${editable ? 'Edit' : 'View'} ${plan.name}`}>{editable ? <><Pencil size={14} /> Edit</> : 'View'}</button>
+    </article>
+  );
+}
+
+function PlanTable({ title, note, plans, editable, onOpen }: { title: string; note: string; plans: PlanModel[]; editable: boolean; onOpen: (plan: PlanModel) => void }) {
+  if (!plans.length) return null;
+  return (
+    <section className="plans-group">
+      <h2>{title} <small>{note}</small></h2>
+      <div className="cx-card flush"><div className="cx-table">
+        <div className="cx-tr head cols-plans"><span>Plan</span><span>Monthly</span><span>Yearly</span><span>Limit</span><span>Features</span><span /></div>
+        {plans.map((plan) => (
+          <button type="button" key={plan.code} className="cx-tr cols-plans" onClick={() => onOpen(plan)}>
+            <span><strong>{plan.name}</strong></span>
+            <span>{formatMoney(plan.monthly)}<i className="plans-phone"> / month</i></span>
+            <span>{formatMoney(plan.yearly)}</span>
+            <span>{limitText(plan)}</span>
+            <span>{(plan.entitlements || []).length} of {PLAN_FEATURES.length}</span>
+            <span className="cx-link">{editable ? 'Edit' : 'View'}</span>
+          </button>
+        ))}
+      </div></div>
     </section>
+  );
+}
+
+function PlanEditor({ plan, isNew, plans, editable, onClose, onDone }: {
+  plan: PlanModel; isNew: boolean; plans: PlanModel[]; editable: boolean; onClose: () => void; onDone: (models: PlanModel[], text: string) => void;
+}) {
+  const [draft, setDraft] = useState(plan);
+  const [lines, setLines] = useState(plan.features.join('\n'));
+  const [asking, setAsking] = useState<'discard' | 'delete' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const value = useMemo<PlanModel>(() => ({ ...draft, features: lines.split('\n').map((line) => line.trim()).filter(Boolean) }), [draft, lines]);
+  const changed = JSON.stringify(draft) !== JSON.stringify(plan) || lines !== plan.features.join('\n');
+  const problem = planProblem(value);
+  const availability = availabilityOf(draft);
+  const set = (patch: Partial<PlanModel>) => { setDraft((current) => ({ ...current, ...patch })); setError(''); };
+  const tryClose = useCallback(() => { if (busy) return; if (changed && editable) setAsking('discard'); else onClose(); }, [busy, changed, editable, onClose]);
+
+  async function save() {
+    setBusy(true); setError('');
+    // Only this plan is sent, so a problem in another plan can never block the save.
+    const model = { ...value, name: value.name.trim(), code: isNew ? planCode(value.name, plans.map((row) => row.code)) : plan.code };
+    try {
+      const data = await apiRequest<{ models: PlanModel[] }>('admin/subscription-models', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ models: [model] }) });
+      onDone(data.models, `${model.name} saved. ${{ sale: 'Cafes can buy it now.', existing: 'Only cafes already on it can renew it.', hidden: 'It is hidden from cafes.' }[availability]}`);
+    } catch (e) { setError(errorText(e, 'Could not save the plan.')); setBusy(false); }
+  }
+
+  async function remove() {
+    setBusy(true); setError('');
+    try {
+      const data = await apiRequest<{ models?: PlanModel[]; deactivated?: boolean }>(`admin/subscription-models/${encodeURIComponent(plan.code)}`, { method: 'DELETE' });
+      onDone(data.models || [], data.deactivated ? `${plan.name} has been used by cafes, so it was hidden instead of deleted.` : `${plan.name} deleted.`);
+    } catch (e) { setError(errorText(e, 'Could not delete the plan.')); setBusy(false); setAsking(null); }
+  }
+
+  const number = (key: 'pc_limit' | 'monthly' | 'quarterly' | 'yearly' | 'extra_pc_monthly' | 'sort_order', label: string, hint?: string) => (
+    <label className="cx-field">{label}
+      <input type="number" min="0" inputMode="decimal" placeholder="0" value={draft[key] || ''} onChange={(e) => set({ [key]: Number(e.target.value || 0) })} />
+      {hint ? <small>{hint}</small> : null}
+    </label>
+  );
+
+  return (
+    <Drawer title={isNew ? 'New plan' : plan.name} onClose={tryClose} width={620}>
+      <fieldset className="cx-fieldset-plain" disabled={!editable || busy}>
+        <section className="cx-card">
+          <label className="cx-field">Name<input value={draft.name} maxLength={64} autoFocus={isNew} onChange={(e) => set({ name: e.target.value })} placeholder="Growth" /></label>
+          <label className="cx-field">Short line under the name<input value={draft.tagline || ''} maxLength={120} onChange={(e) => set({ tagline: e.target.value })} placeholder="For busy cafes that want regulars" /></label>
+        </section>
+
+        <section className="cx-card">
+          <h2 id="plan-availability">Who can buy it</h2>
+          <div className="plans-options" role="radiogroup" aria-labelledby="plan-availability">
+            {AVAILABILITY.map((option) => (
+              <label key={option.id} className={availability === option.id ? 'active' : ''}>
+                <input type="radio" name="availability" checked={availability === option.id} onChange={() => { setDraft((current) => withAvailability(current, option.id)); setError(''); }} />
+                <span><strong>{option.label}</strong><small>{option.hint}</small></span>
+              </label>
+            ))}
+          </div>
+        </section>
+
+        <section className="cx-card">
+          <h2>Price in ₹</h2>
+          <div className="cx-form-grid three">
+            {number('monthly', 'Monthly')}
+            {number('quarterly', '3 months', planSaving(draft.monthly, draft.quarterly, 3))}
+            {number('yearly', 'Yearly', planSaving(draft.monthly, draft.yearly, 12))}
+          </div>
+        </section>
+
+        <section className="cx-card">
+          <h2>Size</h2>
+          <div className="cx-form-grid">
+            {number('pc_limit', draft.shared_stations ? 'Stations included' : 'PCs included', draft.shared_stations ? 'PCs and console TVs together' : 'Console TVs are not counted')}
+            {number('extra_pc_monthly', draft.shared_stations ? 'Each extra station, ₹ / month' : 'Each extra PC, ₹ / month')}
+          </div>
+        </section>
+
+        <section className="cx-card">
+          <h2>Dashboard features</h2>
+          <div className="plans-features">
+            {PLAN_FEATURES.map((key) => {
+              const on = (draft.entitlements || []).includes(key);
+              return <label key={key} className={on ? 'active' : ''}><input type="checkbox" checked={on} onChange={() => set({ entitlements: on ? (draft.entitlements || []).filter((item) => item !== key) : [...(draft.entitlements || []), key] })} />{PLAN_FEATURE_LABELS[key]}</label>;
+            })}
+          </div>
+        </section>
+
+        <details className="cx-card plans-more">
+          <summary>How it looks to cafes</summary>
+          <label className="cx-switch"><input type="checkbox" checked={Boolean(draft.popular)} onChange={(e) => set({ popular: e.target.checked })} /><span />Show “Most popular”</label>
+          {number('sort_order', 'Position', 'Lower numbers come first')}
+          <label className="cx-field">Selling points, one per line<textarea rows={6} value={lines} onChange={(e) => { setLines(e.target.value); setError(''); }} placeholder={'Everything in Starter\nPasses and memberships'} /></label>
+        </details>
+      </fieldset>
+
+      {editable ? (
+        <footer className="plans-footer">
+          {error ? <Notice tone="bad">{error}</Notice> : changed && problem ? <Notice tone="warn">{problem}</Notice> : null}
+          {asking ? (
+            <div className="cx-form-actions">
+              <small>{asking === 'delete' ? `Delete ${plan.name}? If a cafe has ever used it, it is hidden instead.` : 'Close without saving your changes?'}</small>
+              <button type="button" className="cx-button" disabled={busy} onClick={() => setAsking(null)}>{asking === 'delete' ? 'Keep plan' : 'Keep editing'}</button>
+              <button type="button" className="cx-button danger" disabled={busy} onClick={() => (asking === 'delete' ? void remove() : onClose())}>{asking === 'delete' ? (busy ? 'Deleting…' : 'Delete plan') : 'Discard'}</button>
+            </div>
+          ) : (
+            <div className="cx-form-actions">
+              {!isNew ? <button type="button" className="cx-button danger-ghost plans-delete" disabled={busy} onClick={() => setAsking('delete')}><Trash2 size={14} /> Delete</button> : null}
+              <button type="button" className="cx-button" disabled={busy} onClick={tryClose}>Cancel</button>
+              <button type="button" className="cx-button primary" disabled={busy || !changed || Boolean(problem)} onClick={() => void save()}>{busy ? 'Saving…' : isNew ? 'Create plan' : 'Save plan'}</button>
+            </div>
+          )}
+        </footer>
+      ) : null}
+    </Drawer>
   );
 }
