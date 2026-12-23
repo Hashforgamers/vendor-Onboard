@@ -1,5 +1,7 @@
 'use client';
 
+import CafeDrawer from './cafe-drawer';
+import { chargeNote, dayLabel } from './next-charge-lib';
 import { Pager, Pagination, useDebounced, useMember } from '../ui';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -11,6 +13,7 @@ export default function SubscriptionsPage() {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [openCafe, setOpenCafe] = useState<SubscriptionRow | null>(null);
   const [saving, setSaving] = useState(false);
   const [rows, setRows] = useState<SubscriptionRow[]>([]);
   const [plans, setPlans] = useState<PlanModel[]>([]);
@@ -104,13 +107,13 @@ export default function SubscriptionsPage() {
       </div>
       {loading && <p role="status">Loading subscriptions...</p>}
       <div className="ops-table subscription-table">
-        <div className="ops-head"><span>Cafe</span><span>Plan</span><span>Status</span><span>Renews / ends</span><span>Action</span></div>
+        <div className="ops-head"><span>Cafe</span><span>Plan</span><span>Status</span><span>Next deduction</span><span>Action</span></div>
         {visibleRows.map((row) => {
           const period = periodByVendor[row.vendor_id] || { start: todayIso(), end: addDaysIso(30), amount: '' };
           return (
           <div className="ops-row" key={row.id}>
-            <div><strong>{cafeLabel(row)}</strong><small className="source-note">#{row.vendor_id}{registeredName(row) ? ` · ${registeredName(row)}` : ''} · {row.owner_name || 'No owner'}</small></div><span>{row.package?.name || row.package?.code || '-'}{row.set_by_super_admin ? <small className="source-note">Super admin</small> : null}</span><span><b className={classNames('status-pill', row.is_active ? 'good' : statusTone(row.status))}>{row.is_active ? 'active now' : row.status}</b></span><span>{dateInputValue(row.period_end) || '-'}</span>
-            {canManage ? <button aria-expanded={editingId === row.vendor_id} onClick={() => setEditingId(editingId === row.vendor_id ? null : row.vendor_id)}>Manage</button> : <span />}
+            <div><strong>{cafeLabel(row)}</strong><small className="source-note">#{row.vendor_id}{registeredName(row) ? ` · ${registeredName(row)}` : ''} · {row.owner_name || 'No owner'}</small></div><span>{row.package?.name || row.package?.code || '-'}{row.set_by_super_admin ? <small className="source-note">Super admin</small> : null}</span><span><b className={classNames('status-pill', row.is_active ? 'good' : statusTone(row.status))}>{row.is_active ? 'active now' : row.status}</b></span><span>{row.next_charge ? <>{dayLabel(row.next_charge.date)}<small className="source-note">{chargeNote(row.next_charge)}</small></> : dateInputValue(row.period_end) ? <>{dayLabel(row.period_end)}<small className="source-note">{row.is_active ? 'Plan ends' : 'Plan ended'}</small></> : '-'}</span>
+            {canManage ? <div className="inline-actions">{row.next_charge ? <button onClick={() => setOpenCafe(row)}>Change date</button> : null}<button aria-expanded={editingId === row.vendor_id} onClick={() => setEditingId(editingId === row.vendor_id ? null : row.vendor_id)}>Manage</button></div> : <span />}
             {canManage && editingId === row.vendor_id && <div className="subscription-editor"><h3>Manage {cafeLabel(row)}</h3><label>Plan
             <select value={planByVendor[row.vendor_id] || ''} onChange={(e) => setPlanByVendor((prev) => ({ ...prev, [row.vendor_id]: e.target.value }))}><option value="">Choose plan</option>{plans.filter((plan) => plan.enabled).map((plan) => <option key={plan.code} value={plan.code}>{plan.name}</option>)}</select></label>
             <div className="subscription-period-controls">
@@ -125,6 +128,7 @@ export default function SubscriptionsPage() {
         {!visibleRows.length && !loading ? <div className="empty-state">{rows.length ? 'No cafes match your filters.' : 'No subscriptions available.'}</div> : null}
       </div>
       <Pager pagination={pagination} onPage={setPage} loading={loading} />
+      {openCafe ? <CafeDrawer vendor={{ vendor_id: openCafe.vendor_id, cafe_name: openCafe.cafe_name, display_name: openCafe.display_name, owner_name: openCafe.owner_name }} initialTab="plan" onClose={() => setOpenCafe(null)} onChanged={() => void load()} /> : null}
     </section>
   );
 }
