@@ -7,9 +7,10 @@ import {
 } from 'lucide-react';
 import { apiRequest, classNames } from '../lib';
 import { Drawer, Notice, Pill, Segmented, errorText, formatDate, initials, relativeTime, useMember } from '../ui';
+import { CafeTags } from './cafe-tags';
 import {
   Activity, CALL_OUTCOMES, EmailTemplate, FOLLOW_UP_PRESETS, FORM_STEPS, LOST_REASONS, Lead, LeadDetail, OUTCOME_LABELS, Owner, Priority,
-  STAGES, Stage, WHATSAPP_OUTCOMES, dueState, formatPhone, json, leadName, shortDateTime, stageMeta, stepProgress, telHref,
+  STAGES, Stage, WHATSAPP_OUTCOMES, dueState, formatPhone, isClosed, isWon, json, leadName, paidText, shortDateTime, stageMeta, stepProgress, telHref,
   toIstInput, waHref, whatsappTemplates,
 } from './leads-shared';
 
@@ -65,6 +66,7 @@ function activityTitle(activity: Activity, owners: Owner[]) {
     case 'stage_change': {
       const to = stageMeta(String(meta.to) as Stage).label;
       if (meta.auto && meta.to === 'converted') return `Converted automatically${meta.match === 'form' ? ' (form submitted)' : meta.match ? ` (same ${meta.match} as a new cafe)` : ''}`;
+      if (meta.auto && meta.to === 'paid') return `First plan paid${meta.amount ? `: ₹${Number(meta.amount).toLocaleString('en-IN')}` : ''}`;
       if (meta.auto) return `Moved to ${to} after first contact`;
       return `Moved to ${to}`;
     }
@@ -217,7 +219,7 @@ export default function LeadDrawer({ leadId, owners, templates, onClose, onChang
   }
 
   const progress = stepProgress(lead);
-  const closed = lead.stage === 'converted' || lead.stage === 'lost';
+  const closed = isClosed(lead.stage);
   const ownerValue = lead.owner_email || '';
   const ownerKnown = owners.some((o) => o.email === ownerValue);
 
@@ -382,12 +384,15 @@ export default function LeadDrawer({ leadId, owners, templates, onClose, onChang
               <button type="button" className="lx-converted" onClick={() => onOpenCafe(lead.converted_vendor_id!)}>
                 <Store size={16} /><span><strong>{lead.converted_cafe_name || `Cafe #${lead.converted_vendor_id}`}</strong><small>Converted {lead.converted_at ? relativeTime(lead.converted_at) : ''} · open cafe</small></span><ArrowRight size={15} />
               </button>
-            ) : lead.stage === 'converted' && canWrite ? (
-              <form className="lx-inline" onSubmit={(e) => { e.preventDefault(); void patch({ stage: 'converted', vendor_id: Number(convertId) }, 'Cafe linked.'); }}>
+            ) : isWon(lead.stage) && canWrite ? (
+              <form className="lx-inline" onSubmit={(e) => { e.preventDefault(); void patch({ stage: lead.stage, vendor_id: Number(convertId) }, 'Cafe linked.'); }}>
                 <input className="cx-input" inputMode="numeric" value={convertId} onChange={(e) => setConvertId(e.target.value.replace(/\D/g, ''))} placeholder="Link cafe ID" />
                 <button className="cx-button" disabled={!convertId}>Link</button>
               </form>
             ) : null}
+
+            {lead.stage === 'paid' ? <p className="lx-paid-note">{paidText(lead)}</p> : null}
+            {isWon(lead.stage) ? <CafeTags stage={lead.stage === 'paid' ? 'paid' : 'onboarded'} usage={lead.usage} /> : null}
 
             <dl className="lx-dl compact">
               <div>

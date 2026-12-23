@@ -1,11 +1,15 @@
 // Types and helpers for super admin > Onboarding leads (the conversion pipeline).
 // Backend: hfg-onboard services/lead_pipeline.py (/api/admin/onboarding-leads*).
 
-export type Stage = 'new' | 'contacted' | 'qualified' | 'demo_scheduled' | 'onboarding' | 'converted' | 'lost';
+export type Stage = 'new' | 'contacted' | 'qualified' | 'demo_scheduled' | 'onboarding' | 'converted' | 'paid' | 'lost';
 export type Priority = 'low' | 'normal' | 'high';
 export type Temperature = 'hot' | 'warm' | 'cold';
 
-export type Lead = {
+/** How a cafe that is already on Hash is doing (hfg-onboard services/plan_payments.py). */
+export type CafeUsage = { bookings_7d: number; last_used_on: string | null; team_plan_amount: number | null };
+export type PaidInfo = { paid_at?: string | null; paid_amount?: number | null; paid_source?: 'online' | 'manual' | null; usage?: CafeUsage | null };
+
+export type Lead = PaidInfo & {
   id: number;
   lead_session_id: string;
   contact_name?: string | null;
@@ -77,12 +81,13 @@ export type LeadStats = {
     total: number; open: number; converted: number; lost: number; unassigned: number;
     new_this_week: number; new_last_week: number; follow_ups_due: number; overdue: number;
     converted_this_month: number; converted_last_month: number;
+    paid?: number; paid_this_month?: number; paid_last_month?: number; paid_rate?: number;
     conversion_rate: number; median_days_to_convert: number | null;
   };
   by_stage: Array<{ stage: Stage; label: string; count: number }>;
   by_step: Array<{ step: number; label: string; reached: number; dropped: number }>;
-  by_source: Array<{ source: string; total: number; converted: number; rate: number }>;
-  by_owner: Array<{ owner_email: string; owner_name?: string | null; open: number; converted: number; due: number }>;
+  by_source: Array<{ source: string; total: number; converted: number; paid?: number; rate: number }>;
+  by_owner: Array<{ owner_email: string; owner_name?: string | null; open: number; converted: number; paid?: number; due: number }>;
   trend: Array<{ week: string; new: number; converted: number }>;
 };
 
@@ -95,10 +100,14 @@ export const STAGES: Array<{ id: Stage; label: string; tone: string; hint: strin
   { id: 'qualified', label: 'Qualified', tone: 'teal', hint: 'Real gaming cafe, interested' },
   { id: 'demo_scheduled', label: 'Demo scheduled', tone: 'warn', hint: 'Demo booked' },
   { id: 'onboarding', label: 'Onboarding', tone: 'violet', hint: 'Finishing the form or documents' },
-  { id: 'converted', label: 'Converted', tone: 'good', hint: 'Cafe created on Hash' },
+  { id: 'converted', label: 'Converted', tone: 'good', hint: 'Onboarded: the cafe is on Hash. Has not paid for a plan yet.' },
+  { id: 'paid', label: 'First plan paid', tone: 'paid', hint: 'Paid for the first plan. Moves here by itself on an online payment.' },
   { id: 'lost', label: 'Lost', tone: 'bad', hint: 'Not going ahead' },
 ];
 export const OPEN_STAGES: Stage[] = ['new', 'contacted', 'qualified', 'demo_scheduled', 'onboarding'];
+/** Onboarded leads. A paid cafe still counts as converted in every number. */
+export const isWon = (stage: Stage) => stage === 'converted' || stage === 'paid';
+export const isClosed = (stage: Stage) => isWon(stage) || stage === 'lost';
 export const stageMeta = (stage: Stage) => STAGES.find((item) => item.id === stage) || STAGES[0];
 
 // Same labels as hfg-onboard services/lead_pipeline.py FORM_STEPS (3-step form + submitted).
@@ -211,6 +220,28 @@ export const FOLLOW_UP_PRESETS = [
   { label: 'In 3 days', value: () => istAt(3, 11) },
   { label: 'Next week', value: () => istAt(7, 11) },
 ];
+
+/* ---------- paid and using ---------- */
+
+const inr = (value: number) => `₹${Math.round(value).toLocaleString('en-IN')}`;
+const shortDay = (value: string) => new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: IST });
+
+/** "Paid ₹1,499 on 12 Dec", or "Marked paid on 12 Dec" when the team moved it by hand. */
+export function paidText(item: PaidInfo) {
+  if (!item.paid_at) return 'Paid';
+  return item.paid_source === 'online' && item.paid_amount ? `Paid ${inr(item.paid_amount)} on ${shortDay(item.paid_at)}` : `Marked paid on ${shortDay(item.paid_at)}`;
+}
+
+/** Whether the cafe is really using Hash, from its bookings. */
+export function usageText(usage?: CafeUsage | null): { text: string; tone: 'good' | 'warn' } | null {
+  if (!usage) return null;
+  if (usage.bookings_7d) return { text: `Using · ${usage.bookings_7d} booking${usage.bookings_7d === 1 ? '' : 's'} in 7 days`, tone: 'good' };
+  return { text: usage.last_used_on ? `Not used since ${shortDay(usage.last_used_on)}` : 'No bookings yet', tone: 'warn' };
+}
+
+/** A priced plan the team set in super admin: the cafe may have paid offline, which we cannot see. */
+export const teamPlanText = (usage?: CafeUsage | null) => (usage?.team_plan_amount ? `${inr(usage.team_plan_amount)} plan set by team` : '');
+export const TEAM_PLAN_HINT = 'No online payment found. If the cafe paid by cash or bank transfer, move it to the paid stage by hand.';
 
 export function percent(value: number, digits = 0) {
   return `${(value * 100).toFixed(digits)}%`;

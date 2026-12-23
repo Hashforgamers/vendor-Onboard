@@ -7,11 +7,12 @@ import {
 } from 'lucide-react';
 import { PlanModel, apiRequest, classNames } from '../lib';
 import { Drawer, Notice, Segmented, errorText, formatDate, initials, relativeTime, useMember } from '../ui';
+import { CafeTags } from './cafe-tags';
 import { FollowUpBadge, FollowUpPicker } from './lead-drawer';
-import { CALL_OUTCOMES, OUTCOME_LABELS, WHATSAPP_OUTCOMES, formatPhone, json, shortDateTime, telHref, toIstInput, waHref } from './leads-shared';
+import { CALL_OUTCOMES, OUTCOME_LABELS, WHATSAPP_OUTCOMES, formatPhone, json, paidText, shortDateTime, telHref, toIstInput, waHref } from './leads-shared';
 import {
   DEFAULT_CHURN_REASONS, LEFT_LABELS, NOT_INTERESTED_REASONS, Priority, W_PARKED, W_STAGES, WActivity, WStage, WTemplate, WinbackCafe, WinbackDetail,
-  cafeContact, docLabel, leftText, rupees, wStageMeta, whatsappWinback,
+  cafeContact, docLabel, isBack, isWClosed, leftText, rupees, wStageMeta, whatsappWinback,
 } from './winback-shared';
 
 type Composer = 'note' | 'call' | 'whatsapp' | 'email' | 'offer' | 'documents' | 'reminder';
@@ -49,6 +50,7 @@ function activityTitle(a: WActivity, owners: Owner[]) {
     case 'stage_change': {
       const to = wStageMeta(String(meta.to) as WStage).label;
       if (meta.auto && meta.to === 'reactivated') return 'Reactivated automatically (live in the app again)';
+      if (meta.auto && meta.to === 'paid') return `Paid again${meta.amount ? `: ${rupees(Number(meta.amount))}` : ''}`;
       if (meta.auto) return `Moved to ${to}`;
       return `Moved to ${to}`;
     }
@@ -65,7 +67,7 @@ function Timeline({ cafe, owners }: { cafe: WinbackDetail; owners: Owner[] }) {
         : a.type === 'reminder' || a.type === 'documents' ? 'warn' : a.type === 'email' || a.type === 'offer' ? 'info' : 'neutral',
       title: activityTitle(a, owners), body: a.type === 'offer' ? '' : a.body, by: a.created_by, at: a.created_at,
     }));
-    if (cafe.churned_at) list.push({ key: 'left', icon: AlertTriangle, tone: 'bad', title: `Left the app: ${LEFT_LABELS[cafe.left_reason] || cafe.left_reason}`, body: '', by: null, at: cafe.churned_at });
+    if (cafe.churned_at && !cafe.live_in_app) list.push({ key: 'left', icon: AlertTriangle, tone: 'bad', title: `Left the app: ${LEFT_LABELS[cafe.left_reason] || cafe.left_reason}`, body: '', by: null, at: cafe.churned_at });
     if (cafe.registered_at) list.push({ key: 'joined', icon: Store, tone: 'neutral', title: 'Joined Hash', body: '', by: null, at: cafe.registered_at });
     return list.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
   }, [cafe, owners]);
@@ -208,7 +210,7 @@ export default function WinbackDrawer({ vendorId, owners, templates, plans, chur
     );
   }
 
-  const closed = cafe.stage === 'reactivated' || cafe.stage === 'not_interested';
+  const closed = isWClosed(cafe.stage);
   const ownerValue = cafe.owner_email || '';
   const reasons = churnReasons.length ? churnReasons : DEFAULT_CHURN_REASONS;
   const readyCount = cafe.readiness.filter((r) => r.ok).length;
@@ -367,7 +369,7 @@ export default function WinbackDrawer({ vendorId, owners, templates, plans, chur
                   <ol className="wx-how">
                     <li><strong>Send offer</strong> emails the owner a one-time claim link and moves the cafe to Offer sent.</li>
                     <li>When the owner opens the link and claims it, the plan starts at this price for this period. No online payment is taken. The claim shows on the timeline.</li>
-                    <li>The cafe moves to Reactivated by itself once it is live: active status, opening hours and a running plan. Approve its documents in Verification first.</li>
+                    <li>The cafe moves to Reactivated by itself once it is live: active status, opening hours and a running plan. Approve its documents in Verification first. It moves on to Paid again when it pays for a plan online.</li>
                     <li>Nothing else is automatic. No reminder goes out if they don&apos;t claim, so set a check-back date.</li>
                   </ol>
                   <div className="cx-form-actions">
@@ -447,6 +449,8 @@ export default function WinbackDrawer({ vendorId, owners, templates, plans, chur
               </div>
             ) : null}
             {cafe.stage === 'not_interested' && cafe.lost_reason ? <p className="lx-lost-reason">Not interested: {cafe.lost_reason}</p> : null}
+            {cafe.stage === 'paid' ? <p className="lx-paid-note">{paidText(cafe)}</p> : null}
+            {isBack(cafe.stage) ? <CafeTags stage={cafe.stage === 'paid' ? 'paid' : 'onboarded'} usage={cafe.usage} /> : null}
             <dl className="lx-dl compact">
               <div>
                 <dt>Owner</dt>

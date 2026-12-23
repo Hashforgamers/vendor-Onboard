@@ -1,9 +1,9 @@
 // Types and helpers for super admin > Cafes > Win-back (cafes that left the Hash app).
 // Backend: hfg-onboard services/cafe_winback.py (/api/admin/winback*).
 
-import { firstName, formatPhone } from './leads-shared';
+import { PaidInfo, firstName, formatPhone } from './leads-shared';
 
-export type WStage = 'identified' | 'contacted' | 'interested' | 'reverifying' | 'offer_sent' | 'reactivated' | 'not_interested';
+export type WStage = 'identified' | 'contacted' | 'interested' | 'reverifying' | 'offer_sent' | 'reactivated' | 'paid' | 'not_interested';
 export type LeftReason = 'plan_ended' | 'no_plan' | 'no_hours' | 'suspended' | 'inactive' | 'live';
 export type Priority = 'low' | 'normal' | 'high';
 
@@ -12,7 +12,7 @@ export type Offer = {
   list_price?: number | null; note?: string; expires_at?: string; sent_to?: string;
 };
 
-export type WinbackCafe = {
+export type WinbackCafe = PaidInfo & {
   vendor_id: number;
   cafe_name: string;
   owner_name?: string | null;
@@ -94,12 +94,12 @@ export type WinbackStats = {
     total: number; open: number; untouched: number; working: number; reactivated: number; not_interested: number; unassigned: number;
     follow_ups_due: number; overdue: number; offers_sent: number; offers_claimed: number; reactivated_this_month: number;
     reactivated_last_month: number; docs_unreviewed: number; recovered_amount: number; lost_amount: number;
-    win_back_rate: number; contact_rate: number; offer_claim_rate: number; median_days_to_win: number | null;
+    paid?: number; paid_this_month?: number; paid_rate?: number; win_back_rate: number; contact_rate: number; offer_claim_rate: number; median_days_to_win: number | null;
   };
   by_stage: Array<{ stage: WStage; label: string; count: number }>;
   by_left_reason: Array<{ reason: LeftReason; label: string; total: number; reactivated: number }>;
   by_churn_reason: Array<{ reason: string; total: number; reactivated: number }>;
-  by_owner: Array<{ owner_email: string; owner_name?: string | null; open: number; reactivated: number; due: number }>;
+  by_owner: Array<{ owner_email: string; owner_name?: string | null; open: number; reactivated: number; paid?: number; due: number }>;
   trend: Array<{ week: string; touched: number; reactivated: number }>;
   churn_reasons: string[];
 };
@@ -112,12 +112,16 @@ export const W_STAGES: Array<{ id: WStage; label: string; tone: string; hint: st
   { id: 'interested', label: 'Interested', tone: 'teal', hint: 'Open to coming back. Their documents now show in Verification.' },
   { id: 'reverifying', label: 'Re-verifying docs', tone: 'warn', hint: 'Fresh documents asked for, or sent back for a proper review.' },
   { id: 'offer_sent', label: 'Offer sent', tone: 'violet', hint: 'Claim link emailed. Claiming starts the plan; Reactivated happens by itself once live.' },
-  { id: 'reactivated', label: 'Reactivated', tone: 'good', hint: 'Live in the app again. Set automatically.' },
+  { id: 'reactivated', label: 'Reactivated', tone: 'good', hint: 'Live in the app again. Has not paid for a plan yet.' },
+  { id: 'paid', label: 'Paid again', tone: 'paid', hint: 'Paid for a plan after coming back. Moves here by itself on an online payment.' },
   { id: 'not_interested', label: 'Not interested', tone: 'bad', hint: 'Not coming back for now.' },
 ];
 /** Stages where the cafe's documents are held back from the Verification queue. */
 export const W_PARKED: WStage[] = ['identified', 'contacted', 'not_interested'];
 export const W_OPEN: WStage[] = ['identified', 'contacted', 'interested', 'reverifying', 'offer_sent'];
+/** Cafes that came back. A paying cafe still counts as won back in every number. */
+export const isBack = (stage: WStage) => stage === 'reactivated' || stage === 'paid';
+export const isWClosed = (stage: WStage) => isBack(stage) || stage === 'not_interested';
 export const wStageMeta = (stage: WStage) => W_STAGES.find((s) => s.id === stage) || W_STAGES[0];
 
 export const LEFT_LABELS: Record<LeftReason, string> = {
