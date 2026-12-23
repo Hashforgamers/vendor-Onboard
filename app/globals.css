@@ -1499,30 +1499,6 @@ h1 {
   min-height: auto;
 }
 
-.subscription-table .ops-head,
-.subscription-table .ops-row {
-  min-width: 1320px;
-  grid-template-columns: 1.25fr .8fr .75fr .55fr 1fr .85fr 1.75fr;
-}
-
-.subscription-period-controls {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) auto auto;
-  gap: 8px;
-  align-items: center;
-}
-
-.subscription-period-controls input {
-  width: 100%;
-  min-height: 34px;
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  background: #17223a;
-  color: var(--text);
-  padding: 0 9px;
-  outline: none;
-}
-
 .source-note {
   display: block;
   margin-top: 3px;
@@ -2598,7 +2574,7 @@ h1 { color: var(--text); text-shadow: none; }
 .metric-card { box-shadow: 0 1px 2px rgba(19, 32, 51, .04); }
 .metric-icon, .store-badge, .module-icon { background: #edf3fa; color: #28688f; }
 .action-button.secondary, .inline-actions button, .ops-row button, .e2e-card button { background: #fff; border-color: var(--line-strong); color: #26334a; }
-.form-grid-compact input, .form-grid-compact select, .e2e-card > label input, .e2e-card > label textarea, .hero-row > select, .ops-row select, .subscription-period-controls input { background: #fff; border-color: var(--line-strong); color: var(--text); }
+.form-grid-compact input, .form-grid-compact select, .e2e-card > label input, .e2e-card > label textarea, .hero-row > select, .ops-row select { background: #fff; border-color: var(--line-strong); color: var(--text); }
 .filters-row { background: #f8f9fb; border-bottom: 1px solid var(--line); }
 .filters-row select, .segmented button, .performance-toggle button, .pagination-row button { background: #fff; border-color: var(--line-strong); color: var(--text); }
 .table-head { background: #f7f8fa; color: #718096; }
@@ -2934,38 +2910,8 @@ input::placeholder, textarea::placeholder { color: #98a2b3; }
 }
 
 
-/* Subscription overview: reveal provisioning fields only when managing a cafe. */
-.subscription-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: 16px; }
-.subscription-toolbar label, .subscription-editor label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 13px; }
-.subscription-toolbar label:first-child { flex: 1; min-width: 200px; }
-.subscription-toolbar input, .subscription-toolbar select, .subscription-editor input, .subscription-editor select { padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: white; color: var(--text); min-width: 0; }
-.subscription-toolbar > span { padding: 10px 0; font-size: 12px; color: var(--muted); }
-.subscriptions-page .subscription-table .ops-head, .subscriptions-page .subscription-table .ops-row { min-width: 0; grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr) 200px; gap: 10px; padding: 10px 14px; }
-.subscriptions-page .ops-row > div, .subscriptions-page .ops-row > span { min-width: 0; overflow-wrap: anywhere; }
-.subscription-editor { grid-column: 1 / -1; padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: #f8fafc; display: grid; gap: 14px; }
-.subscription-editor h3, .subscription-editor p { margin: 0; }
-.subscription-editor p { color: var(--muted); font-size: 13px; }
-.subscription-editor .subscription-period-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
-.subscription-editor .subscription-period-controls label { flex: 1; min-width: 140px; }
-@media (max-width: 800px) {
-  .subscriptions-page .subscription-table .ops-head { display: none; }
-  .subscriptions-page .subscription-table .ops-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
-}
-
-/* Fit subscription content to its column without a nested horizontal scroller. */
-.subscriptions-page { min-width: 0; }
-.subscriptions-page .subscription-table { overflow: visible; }
-.subscriptions-page .ops-row > button { min-width: 0; width: 100%; padding-inline: 8px; }
-.subscriptions-page .source-note { font-size: 11px; line-height: 1.4; }
-.subscription-toolbar label:first-child { min-width: 0; flex-basis: 220px; }
-.subscription-toolbar input, .subscription-toolbar select { max-width: 100%; width: 100%; }
-.subscription-editor input, .subscription-editor select { max-width: 100%; width: 100%; }
 @media (min-width: 901px) {
   .hq-sidebar { overflow-y: auto; }
-}
-@media (max-width: 800px) {
-  .subscriptions-page .subscription-table .ops-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .subscriptions-page .ops-row > button { width: auto; justify-self: start; }
 }
 
 /* Cafe review surfaces: compact, factual and responsive. */

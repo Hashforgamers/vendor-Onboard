@@ -307,7 +307,7 @@ body { background: var(--cx-bg); }
 button.cx-tr { cursor: pointer; transition: background 100ms ease; }
 button.cx-tr:hover { background: rgba(139, 125, 255, 0.05); }
 .cx-tr > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.cols-cafes { grid-template-columns: minmax(220px, 2.2fr) minmax(160px, 1.6fr) 150px 110px minmax(110px, 1fr) 110px; }
+.cols-cafes { grid-template-columns: minmax(220px, 2.2fr) minmax(160px, 1.6fr) 140px 100px minmax(190px, 1.2fr) 100px; }
 .cols-recent { grid-template-columns: minmax(180px, 2fr) 120px 140px 130px; }
 .cols-team { grid-template-columns: minmax(180px, 2fr) 130px 110px 110px minmax(200px, auto); }
 .cols-emails { grid-template-columns: 140px minmax(160px, 1.3fr) minmax(200px, 2fr) minmax(120px, 1fr) 90px; }
@@ -553,8 +553,8 @@ button.cx-funnel-stage:hover { border-color: var(--cx-border-strong); background
 @media (max-width: 1280px) {
   .cx-stat-grid.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .cx-grid.two-one { grid-template-columns: minmax(0, 1fr); }
-  .cols-cafes { grid-template-columns: minmax(200px, 2fr) minmax(150px, 1.4fr) 120px 110px 100px; }
-  .cols-cafes > :nth-child(5) { display: none; }
+  .cols-cafes { grid-template-columns: minmax(200px, 2fr) minmax(150px, 1.4fr) 120px 100px minmax(180px, 1.2fr); }
+  .cols-cafes > :nth-child(6) { display: none; }
 }
 
 @media (max-width: 980px) {
@@ -1212,3 +1212,6 @@ button.cx-funnel-stage:hover { border-color: var(--cx-border-strong); background
 .plans-footer .cx-button:disabled { opacity: 0.5; cursor: not-allowed; }
 @media (max-width: 980px) { .plans-phone { display: inline; } }
 @media (max-width: 480px) { .plans-features { grid-template-columns: minmax(0, 1fr); } }
+
+/* All cafes: the plan cell opens the cafe on its Plan tab */
+.cafe-plan:hover strong { color: var(--cx-link); text-decoration: underline; }

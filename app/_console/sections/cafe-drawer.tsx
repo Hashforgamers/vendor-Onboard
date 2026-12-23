@@ -147,7 +147,7 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
         {loading ? <div className="action-notice">Loading cafe details…</div> : null}
         {message ? <div className="action-notice good">{message}</div> : null}
         {error ? <div className="action-notice bad">{error}</div> : null}
-        {!can('cafes.write') ? <div className="action-notice">Your role can view this cafe. Changes need an Operations, Admin or Owner account.</div> : null}
+        {!can('cafes.write') && !(activeTab === 'plan' && can('money.write')) ? <div className="action-notice">Your role can view this cafe. Changes need an Operations, Admin or Owner account.</div> : null}
 
         <Tabs value={activeTab} onChange={setActiveTab} tabs={tabs} />
 
@@ -250,7 +250,7 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
             <h3>Subscription</h3>
             <p>{currentPlanName} · {currentPlanStatus}{currentPlanSource ? ` · ${currentPlanSource}` : ''}</p>
             {activeSubscription ? <div className="mini-row"><span>Dashboard access (with payment grace days)</span><b>{dateInputValue(activeSubscription.period_start) || '-'} to {dateInputValue(activeSubscription.period_end) || '-'}</b></div> : null}
-            <div className="form-grid-compact four">
+            {can('money.write') ? <><div className="form-grid-compact four">
               <label>Plan<select value={manualPlan} onChange={(event) => setManualPlan(event.target.value)}>{planCodes.map((code) => <option key={code} value={code}>{planName(code)}{plans.some((plan) => plan.code === code && plan.legacy) ? ' (older plan)' : ''}</option>)}</select></label>
               <label>From<input type="date" value={manualStart} onChange={(event) => setManualStart(event.target.value)} /></label>
               <label>To<input type="date" value={manualEnd} min={manualStart || undefined} onChange={(event) => setManualEnd(event.target.value)} /></label>
@@ -264,7 +264,7 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
                 }).then(() => undefined))}>{planName(code)}</button>
               ))}
               <button onClick={() => confirmAndRun('Provision the default subscription plan for this cafe?', 'Default plan provisioned.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/subscriptions/provision-default`, { method: 'POST' }).then(() => undefined))}>Default Plan</button>
-            </div>
+            </div></> : <p>Changing the plan needs a Finance, Admin or Owner account.</p>}
           </section> : null}
 
           {activeTab === 'bookings' ? <CafeBookings vendorId={vendor.vendor_id} canWrite={can('cafes.write')} /> : null}
