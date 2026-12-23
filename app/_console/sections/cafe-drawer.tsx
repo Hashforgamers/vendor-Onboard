@@ -3,6 +3,7 @@
 import type { SectionProps } from '../shell';
 import { Drawer, Pill, Tabs, useMember } from '../ui';
 import { VendorActivity, VendorFollowups } from './cafe-followups';
+import CafeBookings from './cafe-bookings';
 import CafeDataReset from './cafe-data-reset';
 import CafeDevices from './cafe-devices';
 import { DocumentPreview, documentFileUrl, latestDocuments } from './verification';
@@ -128,7 +129,7 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
     { id: 'devices', label: 'Devices' },
     { id: 'team', label: 'Team' },
     { id: 'plan', label: 'Plan' },
-    { id: 'bookings', label: `Bookings${bookingQueue.length ? ` (${bookingQueue.length})` : ''}` },
+    { id: 'bookings', label: 'Bookings' },
     { id: 'notices', label: 'Messages' },
     { id: 'activity', label: 'Activity' },
   ];
@@ -262,9 +263,11 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
             </div>
           </section> : null}
 
-          {activeTab === 'bookings' ? <section className="e2e-card booking-queue-card">
-            <h3>Booking Queue</h3>
-            {bookingQueue.length ? bookingQueue.slice(0, 6).map((entry) => <div className="mini-row" key={entry.id}><span>#{entry.booking_id || entry.id} · Console {entry.console_id}</span><select value={entry.status} onChange={(event) => runAction('Queue entry updated.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/booking-queue/${entry.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: event.target.value }) }).then(() => undefined))}><option value="queued">Queued</option><option value="started">Started</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></div>) : <p>No queue entries for this cafe.</p>}
+          {activeTab === 'bookings' ? <CafeBookings vendorId={vendor.vendor_id} canWrite={can('cafes.write')} /> : null}
+
+          {activeTab === 'bookings' && bookingQueue.length ? <section className="e2e-card booking-queue-card">
+            <h3>Kiosk queue</h3>
+            {bookingQueue.slice(0, 6).map((entry) => <div className="mini-row" key={entry.id}><span>#{entry.booking_id || entry.id} · Console {entry.console_id}</span><select value={entry.status} onChange={(event) => runAction('Queue entry updated.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/booking-queue/${entry.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: event.target.value }) }).then(() => undefined))}><option value="queued">Queued</option><option value="started">Started</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></div>)}
           </section> : null}
 
           {activeTab === 'notices' ? <section className="e2e-card">
