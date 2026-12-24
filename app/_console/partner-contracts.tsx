@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Copy, FileSignature, FileText, Mail, Plus, RefreshCcw, Send, Store, Trash2, UserPlus } from 'lucide-react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, Copy, FileSignature, FileText, Mail, Plus, RefreshCcw, Send, Store, Trash2, UserPlus, X } from 'lucide-react';
 import { Drawer, useMember } from './ui';
+import { addEmails, sameList } from './email-list';
 
 // Partner contracts (draft -> follow-ups -> agreed -> Hash e-signs -> partner e-signs) and Hash team profiles.
 // Backed by the marketplace backend through /api/marketplace/{contracts,team}.
@@ -29,6 +30,7 @@ type OnboardResult = { contract: Contract; vendor_id: string; email: string; por
 export type Contract = {
   id: string; reference: string; vendor_id: string | null; vendor_name?: string | null; status: 'draft' | 'sent' | 'negotiating' | 'agreed' | 'awaiting_partner' | 'signed' | 'cancelled';
   details: ContractDetails; stakeholder_ids: string[]; stakeholders: Array<{ id: string; name: string; email: string }>;
+  partner_emails?: string[]; cc_emails?: string[];
   follow_ups: FollowUp[]; events: ContractEvent[]; next_follow_up_at: string | null; final_sha256?: string | null;
   hash_signature?: Signature | null; partner_signature?: Signature | null; sign_expires_at?: string | null; has_final: boolean;
   created_at: string; updated_at: string;
@@ -155,7 +157,7 @@ const FIELD_GROUPS: Array<{ title: string; fields: Array<{ key: keyof ContractDe
   { title: 'Signatory and contact', fields: [
     { key: 'signatory_name', label: 'Signatory full name', required: true },
     { key: 'signatory_title', label: 'Designation', placeholder: 'Founder, Director…', required: true },
-    { key: 'contact_email', label: 'Email (contract and OTP go here)', type: 'email', required: true },
+    { key: 'contact_email', label: 'Signatory email (contract and OTP go here)', type: 'email', required: true },
     { key: 'contact_phone', label: 'Phone' },
   ] },
   { title: 'Pilot terms', fields: [
@@ -178,6 +180,8 @@ function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, o
   const [details, setDetails] = useState<ContractDetails>({ ...blankDetails(), ...(contract?.details || seed?.details || {}) });
   const [vendorId, setVendorId] = useState<string | null>(contract?.vendor_id ?? seed?.vendor_id ?? null);
   const [stakeholders, setStakeholders] = useState<string[]>(contract?.stakeholder_ids || team.filter((t) => t.active && t.is_signatory).map((t) => t.id));
+  const [partnerEmails, setPartnerEmails] = useState<string[]>(contract?.partner_emails || []);
+  const [ccEmails, setCcEmails] = useState<string[]>(contract?.cc_emails || []);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -191,17 +195,21 @@ function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, o
   const activeTeam = team.filter((t) => t.active);
   const signatories = activeTeam.filter((t) => t.is_signatory);
   const missing = FIELD_GROUPS.flatMap((g) => g.fields).filter((f) => f.required && !String(details[f.key] || '').trim()).map((f) => f.label);
-  const dirty = !contract || JSON.stringify({ ...blankDetails(), ...contract.details }) !== JSON.stringify(details) || (contract.vendor_id || null) !== vendorId || JSON.stringify([...contract.stakeholder_ids].sort()) !== JSON.stringify([...stakeholders].sort());
+  const termsDirty = !contract || JSON.stringify({ ...blankDetails(), ...contract.details }) !== JSON.stringify(details) || (contract.vendor_id || null) !== vendorId;
+  const recipientsDirty = !contract || !sameList(contract.stakeholder_ids, stakeholders) || !sameList(contract.partner_emails || [], partnerEmails) || !sameList(contract.cc_emails || [], ccEmails);
+  // Who gets the emails can still change while waiting for the partner's signature; the terms can't.
+  const recipientsEditable = canWrite && (editable || contract?.status === 'awaiting_partner');
+  const dirty = recipientsDirty || (editable && termsDirty);
 
   const run = async (label: string, work: () => Promise<void>) => { setBusy(label); setError(''); setNotice(''); try { await work(); } catch (e) { setError(errText(e, 'Something went wrong.')); } finally { setBusy(''); } };
 
   const save = async (): Promise<Contract> => {
-    const payload = { details, vendor_id: vendorId, stakeholder_ids: stakeholders };
+    const payload = { ...(editable ? { details, vendor_id: vendorId } : {}), stakeholder_ids: stakeholders, partner_emails: partnerEmails, cc_emails: ccEmails };
     const d = contract ? await post<{ result: Contract }>('contracts', { action: 'update', id: contract.id, ...payload }) : await post<{ result: Contract }>('contracts', { action: 'create', ...payload });
     onSaved(d.result);
     return d.result;
   };
-  const ensureSaved = async () => (dirty && editable ? save() : (contract as Contract));
+  const ensureSaved = async () => (dirty && recipientsEditable ? save() : (contract as Contract));
 
   const pickPartner = (id: string) => {
     setVendorId(id || null);
@@ -211,7 +219,25 @@ function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, o
     setDetails((cur) => Object.fromEntries(Object.entries(cur).map(([k, value]) => [k, value && value !== blankDetails()[k as keyof ContractDetails] ? value : from[k as keyof ContractDetails] || value])) as ContractDetails);
   };
 
-  const recipients = [details.contact_email, ...activeTeam.filter((t) => stakeholders.includes(t.id)).map((t) => t.email)].filter(Boolean);
+  const recipients = [...new Set([details.contact_email, ...partnerEmails, ...activeTeam.filter((t) => stakeholders.includes(t.id)).map((t) => t.email), ...ccEmails].map((e) => e.trim().toLowerCase()).filter(Boolean))];
+
+  const hashCc = (
+    <section className="contract-section">
+      <h3>CC Hash employees</h3>
+      <p className="muted-note">They are copied on the draft, the signing link and the signed copy.</p>
+      {activeTeam.length ? (
+        <div className="stakeholder-list">
+          {activeTeam.map((t) => (
+            <label key={t.id} className="stakeholder">
+              <input type="checkbox" disabled={!recipientsEditable} checked={stakeholders.includes(t.id)} onChange={(e) => setStakeholders(e.target.checked ? [...stakeholders, t.id] : stakeholders.filter((x) => x !== t.id))} />
+              <span><strong>{t.name}</strong><small>{t.title ? `${t.title} · ` : ''}{t.email}{t.is_signatory ? ' · signatory' : ''}</small></span>
+            </label>
+          ))}
+        </div>
+      ) : null}
+      <EmailList label={activeTeam.length ? 'Someone not listed above' : 'Hash employee emails'} placeholder="name@hashforgamers.com" values={ccEmails} onChange={setCcEmails} disabled={!recipientsEditable} />
+    </section>
+  );
 
   return (
     <Drawer
@@ -287,6 +313,7 @@ function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, o
                 {canWrite && contract.status === 'awaiting_partner' ? (
                   <div className="inline-actions">
                     <button disabled={!!busy} onClick={() => void run('resend', async () => {
+                      await ensureSaved();
                       const d = await post<{ result: { contract: Contract; sign_link: string; mail: { to?: string[]; error?: string } } }>('contracts', { action: 'resend_link', id: contract.id });
                       onSaved(d.result.contract); setSignLink(d.result.sign_link);
                       setNotice(d.result.mail?.error ? `New link created; email failed (${d.result.mail.error}). Copy the link and send it yourself.` : `New signing link sent to ${d.result.mail?.to?.join(', ')}. The old link no longer works.`);
@@ -348,7 +375,8 @@ function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, o
         </section>
 
         {FIELD_GROUPS.map((g) => (
-          <section className="contract-section" key={g.title}>
+          <Fragment key={g.title}>
+          <section className="contract-section">
             <h3>{g.title}</h3>
             <div className="form-grid-compact contract-grid">
               {g.fields.map((f) => (
@@ -360,29 +388,18 @@ function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, o
                 </label>
               ))}
             </div>
+            {g.title === 'Signatory and contact' ? <EmailList label="Other partner emails" hint="They get the draft, the signing link and the signed copy. The signing code still goes only to the signatory." placeholder="partner@brand.com" values={partnerEmails} exclude={details.contact_email} onChange={setPartnerEmails} disabled={!recipientsEditable} /> : null}
           </section>
+          {g.title === 'Signatory and contact' ? hashCc : null}
+          </Fragment>
         ))}
-
-        <section className="contract-section">
-          <h3>Hash stakeholders on every email</h3>
-          {activeTeam.length ? (
-            <div className="stakeholder-list">
-              {activeTeam.map((t) => (
-                <label key={t.id} className="stakeholder">
-                  <input type="checkbox" disabled={!canWrite || contract?.status === 'signed'} checked={stakeholders.includes(t.id)} onChange={(e) => setStakeholders(e.target.checked ? [...stakeholders, t.id] : stakeholders.filter((x) => x !== t.id))} />
-                  <span><strong>{t.name}</strong><small>{t.title ? `${t.title} · ` : ''}{t.email}{t.is_signatory ? ' · signatory' : ''}</small></span>
-                </label>
-              ))}
-            </div>
-          ) : <p className="muted-note">No Hash team profiles yet. Add them in the Hash team tab to CC stakeholders and choose who signs for Hash.</p>}
-        </section>
 
           </div>
         </details>
 
-        {canWrite && (editable || contract?.status === 'awaiting_partner') ? (
+        {recipientsEditable ? (
           <div className="inline-actions sticky-actions">
-            {editable ? <button className="action-button primary compact" disabled={!!busy || !dirty} onClick={() => void run('save', async () => { await save(); setNotice('Saved.'); })}>{busy === 'save' ? 'Saving…' : contract ? 'Save changes' : 'Create draft'}</button> : null}
+            <button className="action-button primary compact" disabled={!!busy} onClick={() => void run('save', async () => { await ensureSaved(); setNotice('Saved.'); })}>{busy === 'save' ? 'Saving…' : contract ? 'Save changes' : 'Create draft'}</button>
             {contract && editable ? <button disabled={!!busy || !mailReady || !details.contact_email} title={!mailReady ? 'Email is not set up on the marketplace backend' : ''} onClick={() => void run('send', async () => {
               const c = await ensureSaved();
               if (!window.confirm(`Email the draft to ${recipients.join(', ')}?`)) return;
@@ -398,6 +415,32 @@ function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, o
 }
 
 const EVENT_LABEL: Record<string, string> = { created: 'Draft created', draft_emailed: 'Draft emailed', status_agreed: 'Marked agreed', status_negotiating: 'Back to follow-up', status_cancelled: 'Cancelled', hash_signed: 'Signed for Hash', sign_request_emailed: 'Signing link emailed', link_reissued: 'New signing link', otp_sent: 'Partner requested code', partner_signed: 'Partner signed', signed_copy_emailed: 'Signed copy emailed', onboarding_started: 'Onboarding started', onboarded: 'Onboarded to marketplace', onboarding_failed: 'Onboarding failed', login_emailed: 'Login emailed to partner' };
+
+function EmailList({ label, hint, placeholder, values, exclude = '', disabled, onChange }: { label: string; hint?: string; placeholder: string; values: string[]; exclude?: string; disabled: boolean; onChange: (list: string[]) => void }) {
+  const [text, setText] = useState('');
+  const [bad, setBad] = useState('');
+  const add = (raw: string) => {
+    if (!raw.trim()) { setBad(''); return; }
+    const { list, invalid } = addEmails(values, raw, exclude);
+    if (list.length !== values.length) onChange(list);
+    setText(invalid.join(' ')); setBad(invalid.length ? `Not a valid email: ${invalid.join(', ')}` : '');
+  };
+  if (disabled && !values.length) return null;
+  return (
+    <div className="email-list">
+      <label><span>{label}</span>
+        {disabled ? null : (
+          <span className="email-list-row">
+            <input type="text" inputMode="email" value={text} placeholder={placeholder} onChange={(e) => { setBad(''); if (/[,;\s]$/.test(e.target.value)) add(e.target.value); else setText(e.target.value); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(text); } }} onBlur={() => add(text)} />
+            <button type="button" onClick={() => add(text)}><Plus size={14} /> Add</button>
+          </span>
+        )}
+      </label>
+      {values.length ? <ul>{values.map((v) => <li key={v}>{v}{disabled ? null : <button type="button" aria-label={`Remove ${v}`} onClick={() => onChange(values.filter((x) => x !== v))}><X size={13} /></button>}</li>)}</ul> : null}
+      {bad ? <small className="warn-text" role="alert">{bad}</small> : hint ? <small>{hint}</small> : null}
+    </div>
+  );
+}
 
 function SignatureCard({ label, sig, pending }: { label: string; sig?: Signature | null; pending?: string }) {
   return (
