@@ -5,13 +5,14 @@ import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import {
   BarChart3, Bell, BookOpenCheck, HeartHandshake, ChevronDown, ClipboardCheck, Gamepad2, Grid2X2, Handshake, KeyRound, LogOut, Mail, Megaphone,
-  Monitor, Package, Search, Settings, SlidersHorizontal, Store, TimerReset, Tv, UserRound, WalletCards,
+  Monitor, Package, Search, Settings, SlidersHorizontal, Store, TimerReset, Trophy, Tv, UserRound, WalletCards,
 } from 'lucide-react';
 import { HASH_LOGO_URL, apiRequest, cafeLabel, classNames, registeredName } from './lib';
 import { Member, MemberContext, SkeletonRows, initials, useDebounced } from './ui';
 
 export type SectionId =
   | 'overview' | 'analytics' | 'cafes' | 'leads' | 'winback' | 'approval' | 'followups' | 'delay-strikes'
+  | 'hosts'
   | 'payments' | 'plans'
   | 'games' | 'partners' | 'products'
   | 'whatsapp' | 'newsletter' | 'notification-context'
@@ -33,6 +34,12 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
       { id: 'approval', label: 'Verification', icon: ClipboardCheck, keywords: 'documents approval kyc review' },
       { id: 'followups', label: 'Follow-ups', icon: BookOpenCheck, keywords: 'tasks reminders chase' },
       { id: 'delay-strikes', label: 'Delay strikes', icon: TimerReset, keywords: 'session overstay push next gamer late booking strike forgive' },
+    ],
+  },
+  {
+    label: 'Tournaments',
+    items: [
+      { id: 'hosts', label: 'Tournament hosts', icon: Trophy, keywords: 'esports organizers organisers verify prizes partner events' },
     ],
   },
   {
@@ -72,6 +79,7 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
  * Pages left out are read-only (Analytics) or mix several permissions (Dashboard, Settings). */
 export const SECTION_WRITE_PERMISSION: Partial<Record<string, string>> = {
   cafes: 'cafes.write', leads: 'cafes.write', winback: 'cafes.write', approval: 'cafes.write', followups: 'cafes.write',
+  hosts: 'cafes.write',
   payments: 'money.write', plans: 'money.write',
   games: 'cafes.write', partners: 'cafes.write', products: 'cafes.write',
   whatsapp: 'settings.write', newsletter: 'settings.write', 'notification-context': 'settings.write', kiosk: 'settings.write',
@@ -94,6 +102,7 @@ const sections: Record<SectionId, React.ComponentType<SectionProps>> = {
   approval: dynamic(() => import('./sections/verification'), { loading }),
   followups: dynamic(() => import('./sections/followups'), { loading }),
   'delay-strikes': dynamic(() => import('./sections/delay-strikes'), { loading }),
+  hosts: dynamic(() => import('./sections/hosts'), { loading }),
   payments: dynamic(() => import('./sections/payouts'), { loading }),
   plans: dynamic(() => import('./sections/plans'), { loading }),
   games: dynamic(() => import('./sections/games'), { loading }),
