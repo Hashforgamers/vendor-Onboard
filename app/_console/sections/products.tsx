@@ -15,7 +15,7 @@ type Product = {
   product_id: string; vendor_id: string; vendor_name: string; title: string; description?: string | null; thumbnail?: string | null;
   gallery: string[]; approval: Approval; review_note: string; status: string; price_inr: number | null; stock: number;
   categories: string[]; specifications: Record<string, unknown>; variants: Variant[]; kind?: string; updated_at: string;
-  // Smallest quantity an app or website customer can buy. null = nobody has set it yet, 1 = no minimum.
+  // Smallest quantity a gaming cafe can buy in the dashboard Shop (B2B). null = nobody has set it yet, 1 = no minimum.
   min_order_qty?: number | null; min_qty_applies?: boolean; min_qty_missing?: boolean;
 };
 type MinQtyRequest = { vendor_id: string; sent_to: string[]; created_at: string; expires_at: string; answered_at: string | null };
@@ -120,9 +120,9 @@ export default function ProductsPage() {
       {filter === 'missing_min' && canReview && shown.length ? <MissingMinimums products={shown} requests={requests} onSaved={minSaved} onAsked={load} /> : null}
 
       <div className="ops-table review-products-table">
-        <div className="ops-head"><span>Product</span><span>Partner</span><span>Price</span><span>Stock</span><span>Min order</span><span>Status</span><span>Updated</span><span /></div>
+        <div className="ops-head"><span>Product</span><span>Partner</span><span>Price</span><span>Stock</span><span title="Smallest quantity a gaming cafe can buy (B2B)">Cafe min order</span><span>Status</span><span>Updated</span><span /></div>
         {loading && !rows.length ? <div className="empty-state">Loading products…</div> : null}
-        {!loading && !shown.length && !error ? <div className="empty-state">{filter === 'pending' ? 'Nothing waiting for review.' : filter === 'missing_min' ? 'Every product has a minimum order quantity.' : 'No products here.'}</div> : null}
+        {!loading && !shown.length && !error ? <div className="empty-state">{filter === 'pending' ? 'Nothing waiting for review.' : filter === 'missing_min' ? 'Every product sold to cafes has a minimum order quantity.' : 'No products here.'}</div> : null}
         {shown.map((p) => (
           <div className="ops-row clickable" key={p.product_id} onClick={() => setOpen(p)}>
             <div className="product-cell">
@@ -152,7 +152,7 @@ function MinQtyCell({ product: p, canEdit, onSaved }: { product: Product; canEdi
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  if (!p.min_qty_applies) return <span title="Only for physical products sold to app and website customers">–</span>;
+  if (!p.min_qty_applies) return <span title="Only for physical products sold to gaming cafes (B2B or B2B2C)">–</span>;
   if (!canEdit) return <span>{p.min_order_qty ?? 'Not set'}</span>;
 
   const save = async () => {
@@ -216,7 +216,7 @@ function MissingMinimums({ products, requests, onSaved, onAsked }: { products: P
   return (
     <div className="min-qty-panel">
       <div className="min-qty-head">
-        <div><strong>Fill in the missing minimums</strong><p>Type them in the Min order column below, or ask the partner. They get a link that shows only these products, with no sign-in.</p></div>
+        <div><strong>Fill in the missing minimums</strong><p>This is the smallest quantity a gaming cafe can buy. Type it in the Cafe min order column below, or ask the partner. They get a link that shows only these products, with no sign-in.</p></div>
         <div className="inline-actions">
           {groups.length > 1 ? <button className="action-button primary compact" disabled={!!busy} onClick={() => void ask(groups.map((g) => g.id))}><Send size={14} /> {busy === 'all' ? 'Sending…' : `Ask all ${groups.length} partners`}</button> : null}
           <button disabled={!!busy} onClick={() => void noMinimum()}>{busy === 'ones' ? 'Saving…' : 'Mark all as no minimum'}</button>
@@ -289,7 +289,7 @@ function ReviewDrawer({ product: p, canReview, onClose, onReviewed }: { product:
           <dl className="review-facts">
             <dt>Price</dt><dd>{rupees(p.price_inr)}</dd>
             <dt>Stock</dt><dd>{p.stock}</dd>
-            {p.min_qty_applies ? <><dt>Minimum order</dt><dd>{p.min_order_qty == null ? 'Not set' : p.min_order_qty === 1 ? 'No minimum' : p.min_order_qty}</dd></> : null}
+            {p.min_qty_applies ? <><dt>Cafe minimum order</dt><dd>{p.min_order_qty == null ? 'Not set' : p.min_order_qty === 1 ? 'No minimum' : p.min_order_qty}</dd></> : null}
             <dt>Categories</dt><dd>{p.categories.join(', ') || '–'}</dd>
             <dt>Type</dt><dd>{p.kind || 'product'}</dd>
             <dt>Last updated</dt><dd>{when(p.updated_at)}</dd>
