@@ -46,6 +46,8 @@ export const DECISIONS: Record<HostStatus, Array<{ action: string; label: string
 
 const json = (body: unknown, method = 'POST') => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const safeUrl = (url: string | null) => (url && /^https:\/\//.test(url) ? url : null);
+const GAME_NAMES: Record<string, string> = { valorant: 'Valorant', cs2: 'Counter-Strike 2', bgmi: 'BGMI', freefire: 'Free Fire', fc26: 'EA FC 26', fc25: 'EA FC 25', tekken8: 'Tekken 8', dota2: 'Dota 2', gta5: 'GTA V', custom: 'Other game' };
+const gameName = (slug: string) => GAME_NAMES[slug] || slug;
 const rupees = (value: number) => `₹${value.toLocaleString('en-IN')}`;
 const StatusPill = ({ status }: { status: HostStatus }) => <Pill tone={STATUS[status].tone}>{STATUS[status].label}</Pill>;
 function PrizePill({ due, overdue }: { due: number; overdue: number }) {
@@ -56,11 +58,11 @@ function PrizePill({ due, overdue }: { due: number; overdue: number }) {
 function TournamentRows({ rows, onOpen, act, busy }: { rows: Tournament[]; onOpen?: (id: number) => void; act?: (t: Tournament, action: 'cancel' | 'visibility') => void; busy?: boolean }) {
   if (!rows.length) return <EmptyState title="No tournaments yet">Published tournaments of hosts appear here.</EmptyState>;
   return (
-    <div className="cx-table">
+    <div className={`cx-table${act ? ' in-drawer' : ''}`}>
       <div className="cx-tr head cols-host-events"><span>Tournament</span><span>Status</span><span>Teams</span><span>Prize</span><span>Needs</span><span /></div>
       {rows.map((t) => (
         <div className="cx-tr cols-host-events" key={t.id}>
-          <span className="cx-cell-main"><strong>{t.title}</strong><small>{t.organizer_name ? `${t.organizer_name} · ` : ''}{t.game.toUpperCase()} · {formatDate(t.start_at, true)}</small></span>
+          <span className="cx-cell-main"><strong>{t.title}</strong><small>{t.organizer_name ? `${t.organizer_name} · ` : ''}{gameName(t.game)} · {formatDate(t.start_at, true)}</small></span>
           <span><Pill tone={t.status === 'canceled' ? 'bad' : t.status === 'ongoing' ? 'good' : 'neutral'}>{t.status}</Pill>{t.visibility ? null : <> <Pill tone="warn">hidden</Pill></>}</span>
           <span>{t.entries_count}{t.capacity_team ? ` / ${t.capacity_team}` : ''}</span>
           <span>{t.prize_pool ? rupees(t.prize_pool) : '—'}</span>
@@ -122,7 +124,7 @@ function HostDrawer({ id, onClose, onChanged }: { id: number; onClose: () => voi
               <dl className="cx-kv">
                 <div><dt>Contact</dt><dd>{host.contact_name || '—'}{host.phone ? <> · <a href={`tel:${host.phone}`}>{host.phone}</a></> : null}</dd></div>
                 <div><dt>Owner email</dt><dd>{detail.members.filter((m) => m.role === 'owner').map((m) => m.email).join(', ')}</dd></div>
-                <div><dt>Games</dt><dd>{host.games.map((g) => g.toUpperCase()).join(', ') || '—'}</dd></div>
+                <div><dt>Games</dt><dd>{host.games.map(gameName).join(', ') || '—'}</dd></div>
                 <div><dt>Links</dt><dd>{LINKS.filter(([key]) => safeUrl(host[key])).map(([key, label]) => <a key={key} href={safeUrl(host[key])!} target="_blank" rel="noopener noreferrer" style={{ marginRight: 10 }}>{label}</a>)}{LINKS.some(([key]) => host[key]) ? null : '—'}</dd></div>
                 <div><dt>About</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{host.about || '—'}</dd></div>
                 <div><dt>Past events</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{host.experience || '—'}</dd></div>
