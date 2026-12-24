@@ -3403,6 +3403,16 @@ input::placeholder, textarea::placeholder { color: #98a2b3; }
 .stakeholder { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; }
 .stakeholder span { display: grid; gap: 2px; min-width: 0; }
 .stakeholder small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.email-list { display: grid; gap: 6px; }
+.email-list label { display: grid; gap: 6px; font-size: 11px; color: var(--muted); }
+.email-list-row { display: flex; gap: 8px; }
+.email-list-row input { flex: 1; min-width: 0; min-height: 36px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 10px; font: inherit; font-size: 13px; background: #fff; color: var(--text); }
+.email-list-row button { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: #fff; color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; }
+.email-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.email-list li { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: #f7f8fb; font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+.email-list li button { display: inline-flex; min-height: 0; padding: 2px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.email-list small { color: var(--muted); font-size: 12px; }
+.email-list small.warn-text { color: #b42318; }
 .sticky-actions { position: sticky; bottom: -18px; padding: 12px 0 18px; margin-bottom: -18px; background: linear-gradient(to top, #fff 75%, rgba(255, 255, 255, 0)); z-index: 2; }
 .followup-form { grid-template-columns: 140px minmax(0, 2fr) 170px auto; align-items: end; }
 .followup-form .span-2 { grid-column: auto; }
