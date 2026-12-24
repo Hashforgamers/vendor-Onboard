@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, ExternalLink, RefreshCcw, Search, XCircle } from 'lucide-react';
+import { CheckCircle2, Copy, ExternalLink, RefreshCcw, Search, Send, XCircle } from 'lucide-react';
 import { Drawer, useMember } from '../ui';
 import { PARTNER_CONSOLE_URL } from '../marketplace-partners';
 
@@ -15,11 +15,18 @@ type Product = {
   product_id: string; vendor_id: string; vendor_name: string; title: string; description?: string | null; thumbnail?: string | null;
   gallery: string[]; approval: Approval; review_note: string; status: string; price_inr: number | null; stock: number;
   categories: string[]; specifications: Record<string, unknown>; variants: Variant[]; kind?: string; updated_at: string;
+  // Smallest quantity an app or website customer can buy. null = nobody has set it yet, 1 = no minimum.
+  min_order_qty?: number | null; min_qty_applies?: boolean; min_qty_missing?: boolean;
 };
-type Filter = Approval | 'all';
+type MinQtyRequest = { vendor_id: string; sent_to: string[]; created_at: string; expires_at: string; answered_at: string | null };
+type AskResult = { url: string; products: number; emailed: boolean; to: string[]; error: string | null };
+type Filter = Approval | 'all' | 'missing_min';
+const MAX_MIN_QTY = 1000;
 
 const LABEL: Record<Approval, string> = { pending: 'Pending review', approved: 'Live', rejected: 'Rejected' };
 const TONE: Record<Approval, string> = { pending: 'warn', approved: 'good', rejected: 'bad' };
+
+const post = <T,>(body: unknown) => call<T>({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 async function call<T>(init?: RequestInit): Promise<T> {
   const res = await fetch('/api/marketplace/products', { ...init, cache: 'no-store' });
@@ -45,21 +52,26 @@ export default function ProductsPage() {
   const [partner, setPartner] = useState('');
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Product | null>(null);
+  const [requests, setRequests] = useState<MinQtyRequest[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
-    try { setRows((await call<{ products: Product[] }>()).products || []); }
+    try {
+      const data = await call<{ products: Product[]; min_qty_requests?: MinQtyRequest[] }>();
+      setRows(data.products || []); setRequests(data.min_qty_requests || []);
+    }
     catch (e) { setError(e instanceof Error ? e.message : 'Unable to load products.'); }
     finally { setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
 
   const pendingCount = useMemo(() => rows.filter((r) => r.approval === 'pending').length, [rows]);
+  const missingCount = useMemo(() => rows.filter((r) => r.min_qty_missing).length, [rows]);
   const partners = useMemo(() => [...new Map(rows.map((r) => [r.vendor_id, r.vendor_name])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [rows]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return rows
-      .filter((r) => (filter === 'all' || r.approval === filter) && (!partner || r.vendor_id === partner))
+      .filter((r) => (filter === 'all' || (filter === 'missing_min' ? r.min_qty_missing : r.approval === filter)) && (!partner || r.vendor_id === partner))
       .filter((r) => !q || [r.title, r.vendor_name, ...r.categories, ...r.variants.map((v) => v.sku || '')].some((v) => v?.toLowerCase().includes(q)))
       // Oldest pending first, so the queue is worked in order; everything else newest first.
       .sort((a, b) => (filter === 'pending' ? a.updated_at.localeCompare(b.updated_at) : b.updated_at.localeCompare(a.updated_at)));
@@ -70,6 +82,9 @@ export default function ProductsPage() {
     setOpen(null);
     setMessage(approval === 'approved' ? `${p.title} is approved and live on the marketplace.` : `${p.title} was rejected. ${p.vendor_name} can see your note in the partner dashboard.`);
   };
+
+  const minSaved = (saved: Record<string, number>) =>
+    setRows((list) => list.map((r) => (r.product_id in saved ? { ...r, min_order_qty: saved[r.product_id], min_qty_missing: false } : r)));
 
   return (
     <section className="page-stack">
@@ -90,9 +105,9 @@ export default function ProductsPage() {
 
       <div className="contracts-toolbar">
         <div className="segmented-filter">
-          {(['pending', 'approved', 'rejected', 'all'] as Filter[]).map((f) => (
+          {(['pending', 'approved', 'rejected', 'missing_min', 'all'] as Filter[]).map((f) => (
             <button key={f} className={filter === f ? 'active' : ''} onClick={() => setFilter(f)}>
-              {f === 'all' ? 'All' : LABEL[f]}{f === 'pending' && pendingCount ? <span className="count-badge">{pendingCount}</span> : null}
+              {f === 'all' ? 'All' : f === 'missing_min' ? 'Min order missing' : LABEL[f]}{f === 'missing_min' && missingCount ? <span className="count-badge">{missingCount}</span> : null}{f === 'pending' && pendingCount ? <span className="count-badge">{pendingCount}</span> : null}
             </button>
           ))}
         </div>
@@ -102,10 +117,12 @@ export default function ProductsPage() {
         </div>
       </div>
 
+      {filter === 'missing_min' && canReview && shown.length ? <MissingMinimums products={shown} requests={requests} onSaved={minSaved} onAsked={load} /> : null}
+
       <div className="ops-table review-products-table">
-        <div className="ops-head"><span>Product</span><span>Partner</span><span>Price</span><span>Stock</span><span>Status</span><span>Updated</span><span /></div>
+        <div className="ops-head"><span>Product</span><span>Partner</span><span>Price</span><span>Stock</span><span>Min order</span><span>Status</span><span>Updated</span><span /></div>
         {loading && !rows.length ? <div className="empty-state">Loading products…</div> : null}
-        {!loading && !shown.length && !error ? <div className="empty-state">{filter === 'pending' ? 'Nothing waiting for review.' : 'No products here.'}</div> : null}
+        {!loading && !shown.length && !error ? <div className="empty-state">{filter === 'pending' ? 'Nothing waiting for review.' : filter === 'missing_min' ? 'Every product has a minimum order quantity.' : 'No products here.'}</div> : null}
         {shown.map((p) => (
           <div className="ops-row clickable" key={p.product_id} onClick={() => setOpen(p)}>
             <div className="product-cell">
@@ -116,6 +133,7 @@ export default function ProductsPage() {
             <span>{p.vendor_name}</span>
             <span>{rupees(p.price_inr)}</span>
             <span>{p.stock}</span>
+            <MinQtyCell product={p} canEdit={canReview} onSaved={minSaved} />
             <span className={`status-pill ${TONE[p.approval]}`}>{LABEL[p.approval]}</span>
             <span>{when(p.updated_at)}</span>
             <span><button className="row-link" onClick={(e) => { e.stopPropagation(); setOpen(p); }}>{p.approval === 'pending' && canReview ? 'Review' : 'View'}</button></span>
@@ -125,6 +143,106 @@ export default function ProductsPage() {
 
       {open ? <ReviewDrawer product={open} canReview={canReview} onClose={() => setOpen(null)} onReviewed={reviewed} /> : null}
     </section>
+  );
+}
+
+// Minimum order quantity, edited right in the row: Enter or leaving the field saves, Escape cancels.
+function MinQtyCell({ product: p, canEdit, onSaved }: { product: Product; canEdit: boolean; onSaved: (saved: Record<string, number>) => void }) {
+  const stored = p.min_order_qty == null ? '' : String(p.min_order_qty);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  if (!p.min_qty_applies) return <span title="Only for physical products sold to app and website customers">–</span>;
+  if (!canEdit) return <span>{p.min_order_qty ?? 'Not set'}</span>;
+
+  const save = async () => {
+    if (draft === null || busy) return;
+    const value = Number(draft);
+    if (draft.trim() === '' || draft === stored) { setDraft(null); setError(''); return; }
+    if (!Number.isInteger(value) || value < 1 || value > MAX_MIN_QTY) return setError(`Use 1 to ${MAX_MIN_QTY}`);
+    setBusy(true); setError('');
+    try { await post({ action: 'set_min_qty', items: [{ product_id: p.product_id, min_order_qty: value }] }); onSaved({ [p.product_id]: value }); setDraft(null); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Not saved'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <span className="min-qty-cell" onClick={(e) => e.stopPropagation()}>
+      <input
+        type="number" min={1} max={MAX_MIN_QTY} step={1} inputMode="numeric" placeholder="Set" disabled={busy}
+        className={p.min_qty_missing ? 'missing' : ''} aria-label={`Minimum order quantity for ${p.title}`} title="1 means no minimum"
+        value={draft ?? stored} onChange={(e) => { setDraft(e.target.value); setError(''); }} onBlur={() => void save()}
+        onKeyDown={(e) => { if (e.key === 'Enter') void save(); if (e.key === 'Escape') { setDraft(null); setError(''); } }}
+      />
+      {error ? <small role="alert">{error}</small> : null}
+    </span>
+  );
+}
+
+// Shown on the "Min order missing" filter: ask each partner by email, or mark everything listed as no minimum.
+function MissingMinimums({ products, requests, onSaved, onAsked }: { products: Product[]; requests: MinQtyRequest[]; onSaved: (saved: Record<string, number>) => void; onAsked: () => Promise<void> }) {
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [asked, setAsked] = useState<Record<string, AskResult>>({});
+  const [copied, setCopied] = useState('');
+  const groups = [...products.reduce((m, p) => m.set(p.vendor_id, { id: p.vendor_id, name: p.vendor_name, count: (m.get(p.vendor_id)?.count || 0) + 1 }), new Map<string, { id: string; name: string; count: number }>()).values()];
+
+  const ask = async (vendorIds: string[]) => {
+    setBusy(vendorIds.length > 1 ? 'all' : vendorIds[0]); setError('');
+    const failed: string[] = [];
+    for (const id of vendorIds) {
+      try { const { result } = await post<{ result: AskResult }>({ action: 'request_min_qty', vendor_id: id }); setAsked((a) => ({ ...a, [id]: result })); }
+      catch (e) { failed.push(`${groups.find((g) => g.id === id)?.name}: ${e instanceof Error ? e.message : 'not sent'}`); }
+    }
+    if (failed.length) setError(failed.join(' · '));
+    await onAsked();
+    setBusy('');
+  };
+  const noMinimum = async () => {
+    if (!window.confirm(`Mark the ${products.length} product${products.length === 1 ? '' : 's'} listed here as "no minimum"?`)) return;
+    setBusy('ones'); setError('');
+    try {
+      for (let i = 0; i < products.length; i += 500) {
+        const items = products.slice(i, i + 500).map((p) => ({ product_id: p.product_id, min_order_qty: 1 }));
+        await post({ action: 'set_min_qty', items });
+        onSaved(Object.fromEntries(items.map((x) => [x.product_id, 1])));
+      }
+    } catch (e) { setError(e instanceof Error ? e.message : 'Not saved.'); }
+    finally { setBusy(''); }
+  };
+  const copy = async (id: string, url: string) => {
+    try { await navigator.clipboard.writeText(url); setCopied(id); } catch { window.prompt('Copy this link', url); }
+  };
+
+  return (
+    <div className="min-qty-panel">
+      <div className="min-qty-head">
+        <div><strong>Fill in the missing minimums</strong><p>Type them in the Min order column below, or ask the partner. They get a link that shows only these products, with no sign-in.</p></div>
+        <div className="inline-actions">
+          {groups.length > 1 ? <button className="action-button primary compact" disabled={!!busy} onClick={() => void ask(groups.map((g) => g.id))}><Send size={14} /> {busy === 'all' ? 'Sending…' : `Ask all ${groups.length} partners`}</button> : null}
+          <button disabled={!!busy} onClick={() => void noMinimum()}>{busy === 'ones' ? 'Saving…' : 'Mark all as no minimum'}</button>
+        </div>
+      </div>
+      {error ? <div className="action-notice bad">{error}</div> : null}
+      {groups.map((g) => {
+        const result = asked[g.id], last = requests.find((r) => r.vendor_id === g.id);
+        return (
+          <div className="min-qty-partner" key={g.id}>
+            <div>
+              <strong>{g.name}</strong>
+              <small>
+                {g.count} missing
+                {result ? (result.emailed ? ` · Emailed ${result.to.join(', ')}` : ` · Email not sent (${result.error}). Copy the link and share it yourself.`)
+                  : last ? ` · ${last.sent_to.length ? 'Asked' : 'Link created'} ${when(last.created_at)}` : ''}
+              </small>
+            </div>
+            <div className="inline-actions">
+              {result ? <button onClick={() => void copy(g.id, result.url)}><Copy size={14} /> {copied === g.id ? 'Copied' : 'Copy link'}</button> : null}
+              <button disabled={!!busy} onClick={() => void ask([g.id])}><Send size={14} /> {busy === g.id ? 'Sending…' : result || last ? 'Ask again' : 'Ask partner'}</button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -171,6 +289,7 @@ function ReviewDrawer({ product: p, canReview, onClose, onReviewed }: { product:
           <dl className="review-facts">
             <dt>Price</dt><dd>{rupees(p.price_inr)}</dd>
             <dt>Stock</dt><dd>{p.stock}</dd>
+            {p.min_qty_applies ? <><dt>Minimum order</dt><dd>{p.min_order_qty == null ? 'Not set' : p.min_order_qty === 1 ? 'No minimum' : p.min_order_qty}</dd></> : null}
             <dt>Categories</dt><dd>{p.categories.join(', ') || '–'}</dd>
             <dt>Type</dt><dd>{p.kind || 'product'}</dd>
             <dt>Last updated</dt><dd>{when(p.updated_at)}</dd>
