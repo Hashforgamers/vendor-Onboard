@@ -3444,7 +3444,7 @@ input::placeholder, textarea::placeholder { color: #98a2b3; }
 /* Products: marketplace review queue */
 .count-badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 6px; padding: 0 6px; border-radius: 10px; background: #f79009; color: #fff; font-size: 11px; font-weight: 800; }
 .products-filters { display: grid; grid-template-columns: minmax(220px, 320px) 200px; gap: 10px; margin-left: auto; }
-.review-products-table .ops-head, .review-products-table .ops-row { min-width: 980px; grid-template-columns: 2.2fr 1.1fr .7fr .5fr .9fr .9fr .5fr; align-items: center; }
+.review-products-table .ops-head, .review-products-table .ops-row { min-width: 1080px; grid-template-columns: 2.2fr 1.1fr .7fr .5fr .7fr .9fr .9fr .5fr; align-items: center; }
 .product-cell { display: flex; gap: 12px; align-items: center; min-width: 0; }
 .product-cell img, .product-cell .thumb-empty { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: #eef1f6; border: 1px solid var(--line); flex: none; }
 .product-cell > div { display: grid; min-width: 0; }
@@ -3460,6 +3460,17 @@ input::placeholder, textarea::placeholder { color: #98a2b3; }
 .review-note textarea { border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 10px; font: inherit; color: var(--text); background: #fff; resize: vertical; }
 .review-variants .ops-head, .review-variants .ops-row { min-width: 0; grid-template-columns: 1.6fr 1fr .8fr .6fr; }
 .onboard-note .action-button { white-space: nowrap; flex: none; }
+.min-qty-cell { display: grid; gap: 2px; }
+.min-qty-cell input { width: 72px; min-height: 32px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; font: inherit; text-align: center; background: #fff; }
+.min-qty-cell input.missing { border-color: #f2b45f; background: #fff8ed; }
+.min-qty-cell small { color: #b23a3a; font-size: 11px; }
+.min-qty-panel { display: grid; border: 1px solid var(--line); border-radius: 10px; background: #fff; padding: 14px 16px; }
+.min-qty-head, .min-qty-partner { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.min-qty-head { padding-bottom: 12px; }
+.min-qty-head p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.min-qty-partner { padding: 10px 0; border-top: 1px solid var(--line); }
+.min-qty-partner > div:first-child { display: grid; min-width: 0; }
+.min-qty-partner small { color: var(--muted); font-size: 12px; }
 @media (max-width: 760px) { .products-filters { grid-template-columns: 1fr; margin-left: 0; } .onboard-note { flex-direction: column; align-items: flex-start; } }
 
 /* Onboard Cafe modal (short form) */
