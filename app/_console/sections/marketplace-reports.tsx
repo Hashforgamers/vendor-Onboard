@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Download, RefreshCcw } from 'lucide-react';
 import { EmptyState, Notice, PageHeader, Pager, Pill, Segmented, SkeletonRows, StatCard, Tabs, errorText, formatDate } from '../ui';
+import { BoxDrawing } from './box-drawing';
 import type { SectionProps } from '../shell';
 import { Channel, SETTLEMENT_COLUMNS, Settlement, TXN_COLUMNS, Txn, kg, money, payoutStatus, toCsv, volumetricGrams } from './marketplace-reports-lib';
 
@@ -203,11 +204,14 @@ function Quotation({ partners }: { partners: Partner[] }) {
           <label className="cx-field">Height (cm)<input {...side} value={f.height_cm} onChange={set('height_cm')} /></label>
         </div>
         <label className="cx-field">COD amount in ₹ (optional)<input type="number" min="0" step="any" value={f.cod} onChange={set('cod')} /></label>
-        {grams > 0 && volume > 0 ? <dl className="mr-lines">
-          <div><dt>Package weight</dt><dd>{kg(grams)}</dd></div>
-          <div><dt>Volumetric weight (L × B × H / 5000)</dt><dd>{kg(volume)}</dd></div>
-          <div className="total"><dt>Chargeable weight, the higher of the two</dt><dd>{kg(Math.max(grams, volume))}</dd></div>
-        </dl> : null}
+        <div className="mr-box-row">
+          <BoxDrawing sides={[Number(f.length_cm), Number(f.width_cm), Number(f.height_cm)]} />
+        <dl className="mr-lines">
+          <div><dt>Package weight</dt><dd>{grams > 0 ? kg(grams) : '—'}</dd></div>
+          <div><dt>Volumetric weight (L × B × H / 5000)</dt><dd>{volume > 0 ? kg(volume) : '—'}</dd></div>
+          <div className="total"><dt>Chargeable weight, the higher of the two</dt><dd>{grams > 0 && volume > 0 ? kg(Math.max(grams, volume)) : '—'}</dd></div>
+        </dl>
+        </div>
         <Notice tone="bad">{error}</Notice>
         <button className="cx-button primary wide" type="submit" disabled={busy}>{busy ? 'Asking Delhivery…' : 'Get quotation'}</button>
       </form>

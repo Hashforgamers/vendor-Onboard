@@ -1264,3 +1264,9 @@ button.cx-funnel-stage:hover { border-color: var(--cx-border-strong); background
 .mr-option header { display: flex; justify-content: space-between; gap: 16px; }
 .mr-option header strong { font-size: 22px; font-variant-numeric: tabular-nums; }
 @media (max-width: 900px) { .mr-quote { grid-template-columns: minmax(0, 1fr); } .mr-filters .cx-field { max-width: none; } }
+.mr-box-row { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); gap: 16px; align-items: center; }
+.mr-box { display: block; width: 100%; height: auto; }
+.mr-box-line { fill: none; stroke: var(--cx-muted); stroke-width: 1.2; }
+.mr-box-text { fill: var(--cx-text); font-size: 12.5px; font-weight: 600; }
+.mr-lines dd { white-space: nowrap; }
+@media (max-width: 560px) { .mr-box-row { grid-template-columns: minmax(0, 1fr); } .mr-box { max-width: 260px; margin: auto; } }
