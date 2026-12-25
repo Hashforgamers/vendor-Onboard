@@ -4,12 +4,12 @@ import { SESSION_COOKIE, memberForSession } from "../../../lib/backend";
 export const dynamic = "force-dynamic";
 
 // Server-side bridge to the marketplace backend for partner contracts and Hash team profiles.
-// Paths: contracts, contracts/<id>/document, team, products (review queue). The internal key never reaches the browser.
+// Paths: contracts, contracts/<id>/document, team, products (review queue), reports, shipping-quote (price check). The internal key never reaches the browser.
 const SETUP = "Setup needed: set MEDUSA_BACKEND_URL and MEDUSA_INTERNAL_API_KEY in this deployment, then redeploy.";
 const WRITERS = ["owner", "admin", "operations"];
 
 function target(path: string[]) {
-  const ok = (path.length === 1 && ["contracts", "team", "products"].includes(path[0])) || (path.length === 3 && path[0] === "contracts" && /^hct_[\w-]{10,80}$/.test(path[1]) && path[2] === "document");
+  const ok = (path.length === 1 && ["contracts", "team", "products", "reports", "shipping-quote"].includes(path[0])) || (path.length === 3 && path[0] === "contracts" && /^hct_[\w-]{10,80}$/.test(path[1]) && path[2] === "document");
   return ok ? path.join("/") : null;
 }
 
@@ -19,9 +19,10 @@ async function forward(request: NextRequest, method: "GET" | "POST", path: strin
   const member = await memberForSession(session);
   if (!member) return NextResponse.json({ code: "session_expired", error: "Your session has ended. Sign in again." }, { status: 401 });
   const route = target(path);
-  if (!route || (method === "POST" && route.endsWith("/document"))) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!route || (method === "POST" && (route.endsWith("/document") || route === "reports"))) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (method === "POST") {
-    if (!WRITERS.includes(member.role)) return NextResponse.json({ code: "forbidden", error: `Your role (${member.role_label}) can't change contracts or team profiles. Ask an owner or admin.` }, { status: 403 });
+    // A shipping price check changes nothing, so every member can ask for one.
+    if (route !== "shipping-quote" && !WRITERS.includes(member.role)) return NextResponse.json({ code: "forbidden", error: `Your role (${member.role_label}) can't change contracts or team profiles. Ask an owner or admin.` }, { status: 403 });
     const origin = request.headers.get("origin");
     if (origin && origin !== new URL(request.url).origin) return NextResponse.json({ error: "Cross-origin admin mutation denied" }, { status: 403 });
   }

@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import {
   BarChart3, Bell, BookOpenCheck, HeartHandshake, ChevronDown, ClipboardCheck, Gamepad2, Grid2X2, Handshake, KeyRound, LogOut, Mail, Megaphone,
-  Monitor, Package, Search, Settings, SlidersHorizontal, Store, TimerReset, Trophy, Tv, UserRound, WalletCards,
+  Monitor, Package, ReceiptText, Search, Settings, SlidersHorizontal, Store, TimerReset, Trophy, Tv, UserRound, WalletCards,
 } from 'lucide-react';
 import { HASH_LOGO_URL, apiRequest, cafeLabel, classNames, registeredName } from './lib';
 import { Member, MemberContext, SkeletonRows, initials, useDebounced } from './ui';
@@ -14,7 +14,7 @@ export type SectionId =
   | 'overview' | 'analytics' | 'cafes' | 'leads' | 'winback' | 'approval' | 'followups' | 'delay-strikes'
   | 'hosts'
   | 'payments' | 'plans'
-  | 'games' | 'partners' | 'products'
+  | 'games' | 'partners' | 'products' | 'marketplace-reports'
   | 'whatsapp' | 'newsletter' | 'notification-context'
   | 'kiosk' | 'tv-releases' | 'settings';
 
@@ -55,6 +55,7 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
       { id: 'games', label: 'Games', icon: Gamepad2 },
       { id: 'partners', label: 'Partners', icon: Handshake, keywords: 'collaborators brands' },
       { id: 'products', label: 'Products', icon: Package, keywords: 'marketplace inventory' },
+      { id: 'marketplace-reports', label: 'Marketplace reports', icon: ReceiptText, keywords: 'transaction settlement report b2b b2c orders utr commission shipping quotation delhivery rate' },
     ],
   },
   {
@@ -108,6 +109,7 @@ const sections: Record<SectionId, React.ComponentType<SectionProps>> = {
   games: dynamic(() => import('./sections/games'), { loading }),
   partners: dynamic(() => import('./sections/partners'), { loading }),
   products: dynamic(() => import('./sections/products'), { loading }),
+  'marketplace-reports': dynamic(() => import('./sections/marketplace-reports'), { loading }),
   whatsapp: dynamic(() => import('./sections/whatsapp'), { loading }),
   newsletter: dynamic(() => import('./sections/newsletter'), { loading }),
   'notification-context': dynamic(() => import('./sections/notifications'), { loading }),
