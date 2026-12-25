@@ -45,6 +45,7 @@ async function call<T>(init?: RequestInit): Promise<T> {
 }
 
 const inr = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+const fssaiExpired = (day: string) => new Date(`${day}T23:59:59+05:30`) < new Date();
 const modeLabel = (m: Partner['payment_mode']) => (m === 'hash_collects' ? 'Hash collects' : 'Partner direct');
 
 type Tab = 'partners' | 'contracts' | 'team';
@@ -144,7 +145,7 @@ export default function MarketplacePartners() {
         {!loading && !filtered.length && !error ? <div className="empty-state">{rows.length ? 'No partners match.' : 'No partners yet. Partners appear here once their contract is signed.'}</div> : null}
         {filtered.map((row) => (
           <div className="ops-row" key={row.id}>
-            <div><strong>{row.name}</strong><small>{row.owner_email || 'No owner login'}{row.city ? ` · ${row.city}` : ''}</small></div>
+            <div><strong>{row.name}</strong><small>{row.owner_email || 'No owner login'}{row.city ? ` · ${row.city}` : ''}</small>{row.business_details?.fssai_expiry ? <small className={fssaiExpired(row.business_details.fssai_expiry) ? 'warn-text' : ''}>FSSAI licence {fssaiExpired(row.business_details.fssai_expiry) ? 'expired' : 'valid until'} {row.business_details.fssai_expiry}</small> : null}</div>
             <span className={`status-pill ${row.status === 'active' ? 'good' : 'bad'}`}>{row.status}</span>
             <span>{(row.commission_bps / 100).toFixed(row.commission_bps % 100 ? 2 : 0)}% · {modeLabel(row.payment_mode)}</span>
             <span>{row.listings_approved} live{row.listings_pending ? <> · <b className="warn-text">{row.listings_pending} to review</b></> : null}</span>
