@@ -4,16 +4,17 @@
    Hash onboards them, checks and verifies them, and steps in when a host does not pay prizes.
    hfg-dashboard owns the data; hfg-onboard checks the role and forwards these calls. */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BadgeCheck, ExternalLink, Plus, RefreshCcw, ShieldAlert, Trophy, UserPlus, Wallet } from 'lucide-react';
 import { apiRequest } from '../lib';
 import type { SectionProps } from '../shell';
 import { HostComplaints, HostMoney, HostSettings } from './hosts-business';
-import { HostChecks, PaymentRows, type Checks, type HostPayment } from './hosts-checks';
+import { HostChecks, PaymentRows, rupees, type Checks, type HostPayment } from './hosts-checks';
+import { AllTournaments, PrizePill, TournamentDrawer, TournamentNeeds, TournamentStatus, WEBSITE, gameName, type PrizeFilter, type Prizes, type Tournament } from './hosts-tournaments';
+import VendorDetailModal from './cafe-drawer';
 import { Drawer, EmptyState, Notice, PageHeader, Pill, SearchField, Segmented, SkeletonRows, StatCard, Tabs, errorText, formatDate, relativeTime, useDebounced, useMember } from '../ui';
 
 export type HostStatus = 'draft' | 'submitted' | 'verified' | 'rejected' | 'suspended';
-type Prizes = { prizes_due: number; prizes_overdue: number };
 export type Host = Prizes & {
   id: number; name: string; slug: string | null; kind: string; contact_name: string | null; phone: string | null; city: string | null; about: string | null;
   experience: string | null; registration_number: string | null; games: string[]; logo_url: string | null; website_url: string | null; instagram_url: string | null;
@@ -21,8 +22,6 @@ export type Host = Prizes & {
   created_at: string | null; submitted_at: string | null; verified_at: string | null; reviewed_at: string | null; reviewed_by: string | null;
   owner_email?: string | null; tournaments?: number;
 };
-type Tournament = Prizes & { id: string; organizer_id: number; organizer_name?: string; title: string; game: string; status: string; start_at: string; visibility: boolean;
-  registration_fee: number; prize_pool: number; capacity_team: number | null; entries_count: number; disputes: number };
 type HostMember = { id: number; email: string; name: string | null; role: string; last_login_at: string | null };
 type Detail = { organizer: Host; members: HostMember[]; tournaments: Tournament[]; activity: Array<{ id: number; actor: string; action: string; created_at: string }>; verification: Checks; payments: HostPayment[] };
 type Overview = Prizes & { to_do: { disputes: number; refunds: number }; counts: Record<HostStatus, number>; organizers: Host[] };
@@ -34,7 +33,6 @@ export const STATUS: Record<HostStatus, { label: string; tone: string }> = {
 const KIND: Record<string, string> = { community: 'Community', college: 'College', company: 'Company', esports_org: 'Esports organization', creator: 'Creator' };
 const ROLES = [['owner', 'Owner'], ['manager', 'Manager'], ['referee', 'Referee'], ['gate', 'Gate'], ['finance', 'Finance']] as const;
 const LINKS = [['website_url', 'Website'], ['instagram_url', 'Instagram'], ['discord_url', 'Discord'], ['youtube_url', 'YouTube']] as const;
-const WEBSITE = (process.env.NEXT_PUBLIC_WEBSITE_URL || 'https://hashforgamers.com').replace(/\/$/, '');
 const EDIT_FIELDS = [['name', 'Name'], ['contact_name', 'Contact person'], ['phone', 'Phone'], ['city', 'City'], ['website_url', 'Website'],
   ['instagram_url', 'Instagram'], ['discord_url', 'Discord'], ['youtube_url', 'YouTube'], ['registration_number', 'Registration number']] as const;
 
@@ -49,35 +47,23 @@ export const DECISIONS: Record<HostStatus, Array<{ action: string; label: string
 
 const json = (body: unknown, method = 'POST') => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const safeUrl = (url: string | null) => (url && /^https:\/\//.test(url) ? url : null);
-const GAME_NAMES: Record<string, string> = { valorant: 'Valorant', cs2: 'Counter-Strike 2', bgmi: 'BGMI', freefire: 'Free Fire', fc26: 'EA FC 26', fc25: 'EA FC 25', tekken8: 'Tekken 8', dota2: 'Dota 2', gta5: 'GTA V', custom: 'Other game' };
-const gameName = (slug: string) => GAME_NAMES[slug] || slug;
-const rupees = (value: number) => `₹${value.toLocaleString('en-IN')}`;
 const StatusPill = ({ status }: { status: HostStatus }) => <Pill tone={STATUS[status].tone}>{STATUS[status].label}</Pill>;
-function PrizePill({ due, overdue }: { due: number; overdue: number }) {
-  if (overdue) return <Pill tone="bad">{overdue} overdue</Pill>;
-  return due ? <Pill tone="warn">{due} to pay</Pill> : <small className="cx-muted">None due</small>;
-}
-
-function TournamentRows({ rows, onOpen, act, busy }: { rows: Tournament[]; onOpen?: (id: number) => void; act?: (t: Tournament, action: 'cancel' | 'visibility') => void; busy?: boolean }) {
-  if (!rows.length) return <EmptyState title="No tournaments yet">Published tournaments of hosts appear here.</EmptyState>;
+function TournamentRows({ rows, onOpen }: { rows: Tournament[]; onOpen: (id: string) => void }) {
+  if (!rows.length) return <EmptyState title="No tournaments yet">Tournaments of this host appear here.</EmptyState>;
   return (
-    <div className={`cx-table${act ? ' in-drawer' : ''}`}>
-      <div className="cx-tr head cols-host-events"><span>Tournament</span><span>Status</span><span>Teams</span><span>Prize</span><span>Needs</span><span /></div>
-      {rows.map((t) => (
-        <div className="cx-tr cols-host-events" key={t.id}>
-          <span className="cx-cell-main"><strong>{t.title}</strong><small>{t.organizer_name ? `${t.organizer_name} · ` : ''}{gameName(t.game)} · {formatDate(t.start_at, true)}</small></span>
-          <span><Pill tone={t.status === 'canceled' ? 'bad' : t.status === 'ongoing' ? 'good' : 'neutral'}>{t.status}</Pill>{t.visibility ? null : <> <Pill tone="warn">hidden</Pill></>}</span>
+    <div className="cx-table">
+      <div className="cx-tr head cols-host-own"><span>Tournament</span><span>Status</span><span>Teams</span><span>Prize</span><span>Needs</span></div>
+      {rows.map((t) => {
+        const cells = <>
+          <span className="cx-cell-main"><strong>{t.title}</strong><small>{gameName(t.game)} · {formatDate(t.start_at, true)}</small></span>
+          <TournamentStatus t={t} />
           <span>{t.entries_count}{t.capacity_team ? ` / ${t.capacity_team}` : ''}</span>
           <span>{t.prize_pool ? rupees(t.prize_pool) : '—'}</span>
-          <span>{t.disputes ? <Pill tone="warn">{t.disputes} dispute{t.disputes > 1 ? 's' : ''}</Pill> : null} <PrizePill due={t.prizes_due} overdue={t.prizes_overdue} /></span>
-          <span className="cx-row-actions">
-            {onOpen ? <button className="cx-button small" onClick={() => onOpen(t.organizer_id)}>Open host</button> : null}
-            {!onOpen && t.status !== 'draft' ? <a className="cx-button small ghost" href={`${WEBSITE}/cup/${t.id}`} target="_blank" rel="noopener noreferrer" aria-label={`Open ${t.title} on the website`}><ExternalLink size={13} /></a> : null}
-            {act ? <button className="cx-button small ghost" disabled={busy} onClick={() => act(t, 'visibility')}>{t.visibility ? 'Hide' : 'Show'}</button> : null}
-            {act && ['published', 'ongoing'].includes(t.status) ? <button className="cx-button small ghost" disabled={busy} onClick={() => act(t, 'cancel')}>Cancel</button> : null}
-          </span>
-        </div>
-      ))}
+          <TournamentNeeds t={t} />
+        </>;
+        // Hash sees that a draft exists, but it has nothing to open before the host publishes it.
+        return t.status === 'draft' ? <div className="cx-tr cols-host-own" key={t.id}>{cells}</div> : <button type="button" className="cx-tr cols-host-own" key={t.id} onClick={() => onOpen(t.id)}>{cells}</button>;
+      })}
     </div>
   );
 }
@@ -88,7 +74,7 @@ const mailNotice = (done: string, sent: string, saved?: { email_sent?: boolean }
   ? { tone: 'warn', text: `${done} The email could not be sent, so tell them yourself. The reason is in Settings, System emails, Send log.` }
   : { tone: 'good', text: `${done} ${sent}`.trim() };
 
-function HostDrawer({ id, onClose, onChanged }: { id: number; onClose: () => void; onChanged: () => void }) {
+function HostDrawer({ id, version, onClose, onChanged, onTournament }: { id: number; version: number; onClose: () => void; onChanged: () => void; onTournament: (id: string) => void }) {
   const { can } = useMember();
   const editable = can('cafes.write');
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -96,7 +82,6 @@ function HostDrawer({ id, onClose, onChanged }: { id: number; onClose: () => voi
   const [form, setForm] = useState<Record<string, string>>({});
   const [note, setNote] = useState(''); const [waive, setWaive] = useState(''); const [adminNote, setAdminNote] = useState('');
   const [invite, setInvite] = useState({ email: '', role: 'manager' });
-  const [cancel, setCancel] = useState<Tournament | null>(null); const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [notice, setNotice] = useState<Message | null>(null);
 
   const load = useCallback(async () => {
@@ -104,7 +89,7 @@ function HostDrawer({ id, onClose, onChanged }: { id: number; onClose: () => voi
     setDetail(data); setAdminNote(data.organizer.admin_note || '');
     setForm(Object.fromEntries(EDIT_FIELDS.map(([key]) => [key, String(data.organizer[key] || '')])));
   }, [id]);
-  useEffect(() => { load().catch((e) => setError(errorText(e, 'Could not load this host.'))); }, [load]);
+  useEffect(() => { load().catch((e) => setError(errorText(e, 'Could not load this host.'))); }, [load, version]);
 
   const run = async (path: string, init: RequestInit, done: string, sent = '') => {
     setBusy(true); setError(''); setNotice(null);
@@ -191,16 +176,7 @@ function HostDrawer({ id, onClose, onChanged }: { id: number; onClose: () => voi
             </form> : null}
           </section> : null}
 
-          {tab === 'tournaments' ? <>
-            {cancel ? <section className="cx-card"><div className="cx-card-head"><div><h2>Cancel {cancel.title}?</h2><p className="cx-muted">All teams get a notification with your reason. This cannot be undone.</p></div></div>
-              <label className="cx-field">Reason<input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} /></label>
-              <div className="cx-form-actions"><button className="cx-button ghost" onClick={() => setCancel(null)}>Keep it</button>
-                <button className="cx-button" disabled={busy || !reason.trim()} onClick={async () => { if (await run(`/tournaments/${cancel.id}/cancel`, json({ reason }), 'Tournament canceled.')) { setCancel(null); setReason(''); } }}>Cancel tournament</button></div></section> : null}
-            <section className="cx-card flush"><TournamentRows rows={detail.tournaments} busy={busy} act={editable ? (t, action) => {
-              if (action === 'cancel') setCancel(t);
-              else void run(`/tournaments/${t.id}/visibility`, json({ visible: !t.visibility }), t.visibility ? 'Hidden from the website.' : 'Visible again.');
-            } : undefined} /></section>
-          </> : null}
+          {tab === 'tournaments' ? <section className="cx-card flush"><TournamentRows rows={detail.tournaments} onOpen={onTournament} /></section> : null}
 
           {tab === 'payments' ? <section className="cx-card"><PaymentRows rows={detail.payments} onChanged={() => { void load(); onChanged(); }} /></section> : null}
 
@@ -218,27 +194,38 @@ const isView = (value: string): value is View => VIEWS.some((v) => v.id === valu
 
 const NEW = { name: '', email: '', contact_name: '', phone: '', city: '', kind: 'community', verified: false, waive: '', fee_free: false };
 
-export default function HostsSection({ tab: routeTab }: SectionProps) {
+export default function HostsSection({ tab: routeTab, navigate }: SectionProps) {
   const { can } = useMember();
   const editable = can('cafes.write');
   const [data, setData] = useState<Overview | null>(null);
-  const [events, setEvents] = useState<Tournament[] | null>(null);
-  const [filter, setFilter] = useState<HostStatus | 'all' | View>(routeTab === 'submitted' ? 'submitted' : 'all');
+  // Links from the dashboard: #hosts?tab=submitted, disputes, money, or overdue for prizes nobody paid.
+  const [filter, setFilter] = useState<HostStatus | 'all' | View>(routeTab === 'overdue' ? 'tournaments' : routeTab && (isView(routeTab) || routeTab in STATUS) ? routeTab as HostStatus | View : 'all');
+  const [prize, setPrize] = useState<PrizeFilter>(routeTab === 'overdue' ? 'overdue' : '');
   const [search, setSearch] = useState(''); const query = useDebounced(search);
   const [openId, setOpenId] = useState<number | null>(null);
+  const [openEvent, setOpenEvent] = useState<string | null>(null);
+  const [cafe, setCafe] = useState<number | null>(null);
+  const [version, setVersion] = useState(0);
   const [form, setForm] = useState<typeof NEW | null>(null);
   const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [notice, setNotice] = useState<Message | null>(null);
+  const latest = useRef(0);
 
   const load = useCallback(async () => {
+    const turn = ++latest.current;  // a slow older answer must not replace a newer one
     try {
-      if (filter === 'tournaments') setEvents((await apiRequest<{ data: Tournament[] }>('admin/organizers/tournaments')).data);
       const params = new URLSearchParams();
       if (filter !== 'all' && !isView(filter)) params.set('status', filter);
-      if (query) params.set('q', query);
-      setData((await apiRequest<{ data: Overview }>(`admin/organizers?${params}`)).data); setError('');
-    } catch (e) { setError(errorText(e, 'Could not load tournament hosts.')); }
+      if (query && !isView(filter)) params.set('q', query);
+      const next = (await apiRequest<{ data: Overview }>(`admin/organizers?${params}`)).data;
+      if (turn === latest.current) { setData(next); setError(''); }
+    } catch (e) { if (turn === latest.current) setError(errorText(e, 'Could not load tournament hosts.')); }
   }, [filter, query]);
   useEffect(() => { void load(); }, [load]);
+  const refresh = useCallback(() => { void load(); setVersion((v) => v + 1); }, [load]);
+  const showPrizes = (which: PrizeFilter) => { setPrize(which); setFilter('tournaments'); };
+  const closeHost = useCallback(() => setOpenId(null), []);
+  const closeEvent = useCallback(() => setOpenEvent(null), []);
+  const closeCafe = useCallback(() => setCafe(null), []);
 
   const create = async () => {
     setBusy(true); setError('');
@@ -252,7 +239,7 @@ export default function HostsSection({ tab: routeTab }: SectionProps) {
   return (
     <div className="cx-stack">
       <PageHeader title="Tournament hosts" description="Esports organizers that run their own tournaments on Hash" actions={<>
-        <button className="cx-button ghost" onClick={() => void load()}><RefreshCcw size={15} /> Refresh</button>
+        <button className="cx-button ghost" onClick={refresh}><RefreshCcw size={15} /> Refresh</button>
         {editable ? <button className="cx-button primary" onClick={() => setForm(form ? null : NEW)}><Plus size={15} /> Add host</button> : null}</>} />
       <Notice tone="bad" onClose={() => setError('')}>{error}</Notice>
       <Notice tone={notice?.tone} onClose={() => setNotice(null)}>{notice?.text}</Notice>
@@ -260,8 +247,8 @@ export default function HostsSection({ tab: routeTab }: SectionProps) {
       <div className="cx-stat-grid">
         <StatCard label="To verify" icon={ShieldAlert} tone={counts?.submitted ? 'warn' : 'neutral'} loading={!data} value={counts?.submitted} hint="Applications waiting for Hash" onClick={() => setFilter('submitted')} />
         <StatCard label="Verified hosts" icon={BadgeCheck} tone="good" loading={!data} value={counts?.verified} hint="Can create tournaments" onClick={() => setFilter('verified')} />
-        <StatCard label="Prizes to pay" icon={Wallet} loading={!data} value={data?.prizes_due} hint="Results out, not marked as paid" onClick={() => setFilter('tournaments')} />
-        <StatCard label="Prizes overdue" icon={Trophy} tone={data?.prizes_overdue ? 'bad' : 'neutral'} loading={!data} value={data?.prizes_overdue} hint="More than 7 days after the results" onClick={() => setFilter('tournaments')} />
+        <StatCard label="Prizes to pay" icon={Wallet} loading={!data} value={data?.prizes_due} hint="Results out, not marked as paid" onClick={() => showPrizes('due')} />
+        <StatCard label="Prizes overdue" icon={Trophy} tone={data?.prizes_overdue ? 'bad' : 'neutral'} loading={!data} value={data?.prizes_overdue} hint="More than 7 days after the results" onClick={() => showPrizes('overdue')} />
       </div>
 
       {form ? <form className="cx-card" onSubmit={(e) => { e.preventDefault(); void create(); }}>
@@ -281,13 +268,12 @@ export default function HostsSection({ tab: routeTab }: SectionProps) {
       </form> : null}
 
       <div className="cx-toolbar">
-        <Segmented label="Filter hosts" value={filter} onChange={setFilter} options={[{ id: 'all', label: 'All hosts' },
+        <Segmented label="Filter hosts" value={filter} onChange={(id) => { setPrize(''); setFilter(id); }} options={[{ id: 'all', label: 'All hosts' },
           ...(Object.keys(STATUS) as HostStatus[]).map((id) => ({ id, label: STATUS[id].label, count: counts?.[id] })), ...VIEWS.map((v) => ({ ...v, count: v.id === 'disputes' ? data?.to_do.disputes : v.id === 'money' ? data?.to_do.refunds : undefined }))]} />
         {isView(filter) ? null : <div className="cx-toolbar-right"><SearchField value={search} onChange={setSearch} placeholder="Name, city, phone or email" /></div>}
       </div>
 
-      {filter === 'money' ? <HostMoney onOpen={setOpenId} /> : filter === 'disputes' ? <HostComplaints onChanged={() => void load()} /> : filter === 'settings' ? <HostSettings /> : <section className="cx-card flush">
-        {filter === 'tournaments' ? (events ? <TournamentRows rows={events} onOpen={setOpenId} /> : <SkeletonRows />) : (
+      {filter === 'money' ? <HostMoney onOpen={setOpenId} /> : filter === 'disputes' ? <HostComplaints onChanged={() => void load()} onHost={setOpenId} onTournament={setOpenEvent} /> : filter === 'settings' ? <HostSettings /> : filter === 'tournaments' ? <AllTournaments key={prize} initialPrize={prize} version={version} onOpen={setOpenEvent} /> : <section className="cx-card flush">
           <div className="cx-table">
             <div className="cx-tr head cols-hosts"><span>Host</span><span>Status</span><span>Tournaments</span><span>Prizes</span><span>Applied</span></div>
             {!data ? <SkeletonRows rows={5} columns={5} /> : data.organizers.map((h) => (
@@ -299,9 +285,11 @@ export default function HostsSection({ tab: routeTab }: SectionProps) {
                 <span>{h.submitted_at ? relativeTime(h.submitted_at) : '—'}</span>
               </button>))}
             {data && !data.organizers.length ? <EmptyState title={query ? 'No hosts match' : 'No hosts here yet'}>{query ? 'Try another name, city, phone or email.' : 'Hosts apply in the hash-tournament app, or you add them here.'}</EmptyState> : null}
-          </div>)}
+          </div>
       </section>}
-      {openId ? <HostDrawer key={openId} id={openId} onClose={() => setOpenId(null)} onChanged={() => void load()} /> : null}
+      {openId ? <HostDrawer key={openId} id={openId} version={version} onClose={closeHost} onChanged={() => void load()} onTournament={setOpenEvent} /> : null}
+      {openEvent ? <TournamentDrawer key={openEvent} id={openEvent} onClose={closeEvent} onChanged={refresh} onHost={(id) => { setOpenEvent(null); setOpenId(id); }} onCafe={(id) => { setOpenEvent(null); setCafe(id); }} /> : null}
+      {cafe ? <VendorDetailModal vendor={{ vendor_id: cafe }} onClose={closeCafe} onChanged={() => undefined} navigate={navigate} /> : null}
     </div>
   );
 }

@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlarmClock, ArrowRight, BadgeCheck, Check, ClipboardCheck, FileWarning, MailCheck, Plus, RefreshCcw, Sparkles, Store, Trophy, UserRound } from 'lucide-react';
 import { apiRequest, cafeLabel, classNames, registeredName, statusTone } from '../lib';
+import { marketplaceRequest } from '../marketplace-api';
 import type { SectionProps } from '../shell';
 import { EmptyState, Notice, Pill, StatCard, errorText, formatDate, relativeTime, useMember } from '../ui';
+import { waitingForHash, type HostWork, type MarketWork, type RefundWork } from './overview-lib';
 
 type Summary = {
   cafes: { total: number; active: number; live: number; hidden: number; onboarding: number; paused: number; rejected: number; new_7d: number; live_this_month: number };
@@ -28,20 +30,24 @@ export default function OverviewSection({ navigate }: SectionProps) {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [followups, setFollowups] = useState<Followup[] | null>(null);
   const [queue, setQueue] = useState<QueueRow[] | null>(null);
-  const [hosts, setHosts] = useState<{ counts: { submitted: number }; prizes_overdue: number } | null>(null);
+  const [hosts, setHosts] = useState<HostWork | null>(null);
+  const [refunds, setRefunds] = useState<RefundWork | null>(null);
+  const [market, setMarket] = useState<MarketWork | null>(null);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     setRefreshing(true);
     setError('');
-    // Three small requests in parallel; each card fills in as soon as its data lands.
+    // Small requests in parallel; each card fills in as soon as its data lands.
     await Promise.all([
       apiRequest<Summary>('admin/console/summary').then(setSummary).catch((e) => setError(errorText(e, 'Overview unavailable.'))),
       apiRequest<{ followups: Followup[] }>('admin/followups?status=open&per_page=6').then((d) => setFollowups(d.followups)).catch(() => setFollowups([])),
       apiRequest<{ cafes: QueueRow[] }>('admin/verification/queue?per_page=5').then((d) => setQueue(d.cafes)).catch(() => setQueue([])),
       // The card stays out until the tournament host API is live.
-      apiRequest<{ data: typeof hosts }>('admin/organizers?status=submitted').then((d) => setHosts(d.data)).catch(() => setHosts(null)),
+      apiRequest<{ data: HostWork }>('admin/organizers?status=submitted').then((d) => setHosts(d.data)).catch(() => setHosts(null)),
+      apiRequest<RefundWork>('admin/booking-refunds').then(setRefunds).catch(() => setRefunds(null)),
+      marketplaceRequest<MarketWork>('orders?view=todo').then(setMarket).catch(() => setMarket(null)),
     ]);
     setRefreshing(false);
   }, []);
@@ -56,6 +62,7 @@ export default function OverviewSection({ navigate }: SectionProps) {
   };
 
   const s = summary;
+  const waiting = waitingForHash(hosts, refunds, market);
   const funnel = s ? [
     { label: 'Leads in progress', value: s.leads.open, action: () => navigate('leads') },
     { label: 'Registered, not live', value: s.cafes.onboarding, action: () => navigate('cafes', { tab: 'onboarding' }) },
@@ -87,6 +94,12 @@ export default function OverviewSection({ navigate }: SectionProps) {
         <StatCard label="Open leads" icon={UserRound} loading={!s} value={s?.leads.open.toLocaleString('en-IN')} hint={s ? `${s.leads.new_7d} new this week` : null} onClick={() => navigate('leads')} />
         {hosts ? <StatCard label="Hosts to verify" icon={Trophy} tone={hosts.prizes_overdue ? 'bad' : hosts.counts.submitted ? 'warn' : 'neutral'} value={hosts.counts.submitted} hint={hosts.prizes_overdue ? `${hosts.prizes_overdue} tournament prizes overdue` : 'tournament hosts waiting'} onClick={() => navigate('hosts', { tab: 'submitted' })} /> : null}
       </div>
+
+      {waiting.length ? <section className="cx-card">
+        <div className="cx-card-head"><div><h2>Waiting for Hash</h2></div></div>
+        <div className="overview-waiting">{waiting.map((w) => (
+          <button type="button" key={w.label} onClick={() => navigate(w.page, w.tab ? { tab: w.tab } : undefined)}><b className={w.urgent ? 'bad' : ''}>{w.count.toLocaleString('en-IN')}</b><span>{w.label}{w.amount ? <small>{w.amount}</small> : null}</span><ArrowRight size={14} /></button>))}</div>
+      </section> : null}
 
       <section className="cx-card">
         <div className="cx-card-head"><div><h2>Onboarding pipeline</h2></div></div>

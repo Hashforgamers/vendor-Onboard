@@ -27,6 +27,7 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
   const [detail, setDetail] = useState<VendorDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [pin, setPin] = useState('');
   const [password, setPassword] = useState('');
@@ -68,20 +69,31 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
     apiRequest<{ models?: PlanModel[] }>('admin/subscription-models').then((d) => setPlans((d.models || []).map(normalizePlanModel))).catch(() => setPlans([]));
   }, []);
 
-  const runAction = async (label: string, fn: () => Promise<void>) => {
+  const canWrite = can('cafes.write');
+  /** `fn` may return its own message, for example the new PIN. */
+  const runAction = async (label: string, fn: () => Promise<void | string>) => {
     setError('');
     setMessage('');
+    setBusy(true);
     try {
-      await fn();
-      setMessage(label);
+      setMessage((await fn()) || label);
       await load();
       onChanged();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Action failed.');
+    } finally {
+      setBusy(false);
     }
   };
-  const confirmAndRun = (prompt: string, label: string, fn: () => Promise<void>) => {
+  const confirmAndRun = (prompt: string, label: string, fn: () => Promise<void | string>) => {
     if (window.confirm(prompt)) void runAction(label, fn);
+  };
+  // The cafe is gone afterwards, so there is nothing left to reload here.
+  const deboard = async () => {
+    if (!window.confirm('Deboard this cafe? This action removes its vendor record and cannot be undone.')) return;
+    setError(''); setBusy(true);
+    try { await apiRequest(`admin/vendors/${vendor.vendor_id}`, { method: 'DELETE' }); onChanged(); onClose(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Could not deboard this cafe.'); setBusy(false); }
   };
 
   const planName = (code: string) => plans.find((plan) => plan.code === code)?.name || (code === 'early_onboard' ? 'Early Onboard' : code.replaceAll('_', ' '));
@@ -108,6 +120,9 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
     );
   };
 
+  const waiting = (entry: BookingQueueRow) => ['queued', 'started'].includes(entry.status);
+  // Everyone still in the queue, then the last few that are done.
+  const queueRows = [...bookingQueue.filter(waiting), ...bookingQueue.filter((entry) => !waiting(entry)).slice(0, 6)];
   const docs = detail?.documents || [];
   const currentDocs = latestDocuments(docs).filter((d) => d.doc);
   const verifiedDocs = currentDocs.filter((d) => d.doc?.status === 'verified').length;
@@ -132,7 +147,7 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
     { id: 'team', label: 'Team' },
     { id: 'plan', label: 'Plan' },
     { id: 'bookings', label: 'Bookings' },
-    { id: 'notices', label: 'Messages' },
+    ...(canWrite ? [{ id: 'notices' as const, label: 'Messages' }] : []),
     { id: 'activity', label: 'Activity' },
   ];
 
@@ -147,7 +162,7 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
         {loading ? <div className="action-notice">Loading cafe details…</div> : null}
         {message ? <div className="action-notice good">{message}</div> : null}
         {error ? <div className="action-notice bad">{error}</div> : null}
-        {!can('cafes.write') && !(activeTab === 'plan' && can('money.write')) ? <div className="action-notice">Your role can view this cafe. Changes need an Operations, Admin or Owner account.</div> : null}
+        {!canWrite && !(activeTab === 'plan' && can('money.write')) ? <div className="action-notice">Your role can view this cafe. Changes need an Operations, Admin or Owner account.</div> : null}
 
         <Tabs value={activeTab} onChange={setActiveTab} tabs={tabs} />
 
@@ -172,15 +187,15 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
           {activeTab === 'operations' ? <section className="e2e-card">
             <h3>Status</h3>
             <p>{detail?.status || vendor.status}</p>
-            <div className="inline-actions">
-              <button disabled={currentDocs.length < 1 || verifiedDocs !== currentDocs.length} onClick={() => confirmAndRun('Activate this cafe? All documents must be verified.', 'Cafe activated.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/status`, {
+            {canWrite ? <div className="inline-actions">
+              <button disabled={busy || currentDocs.length < 1 || verifiedDocs !== currentDocs.length} onClick={() => confirmAndRun('Activate this cafe? All documents must be verified.', 'Cafe activated.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/status`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'active' }),
               }).then(() => undefined))}>Activate</button>
-              <button onClick={() => confirmAndRun('Suspend this cafe? Access may be interrupted immediately.', 'Cafe suspended.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/status`, {
+              <button disabled={busy} onClick={() => confirmAndRun('Suspend this cafe? Access may be interrupted immediately.', 'Cafe suspended.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/status`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'suspended' }),
               }).then(() => undefined))}>Suspend</button>
-              <button className="danger" onClick={() => confirmAndRun('Deboard this cafe? This action removes its vendor record and cannot be undone.', 'Cafe deboarded.', () => apiRequest(`admin/vendors/${vendor.vendor_id}`, { method: 'DELETE' }).then(() => undefined))}><Trash2 size={14} /> Deboard</button>
-            </div>
+              {can('cafes.delete') ? <button className="danger" disabled={busy} onClick={() => void deboard()}><Trash2 size={14} /> Deboard</button> : null}
+            </div> : null}
           </section> : null}
 
           {activeTab === 'documents' ? <section className="e2e-card">
@@ -197,10 +212,10 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
                     <div className="vx-preview small"><DocumentPreview vendorId={vendor.vendor_id} doc={d.doc} /></div>
                     <div className="inline-actions">
                       <a className="cx-button small ghost" href={documentFileUrl(vendor.vendor_id, d.doc.id)} target="_blank" rel="noreferrer">Open</a>
-                      {can('cafes.write') && d.doc.status !== 'verified' ? <button onClick={() => runAction(`${d.label} approved.`, () => apiRequest(`admin/vendors/${vendor.vendor_id}/documents/verify`, {
+                      {canWrite && d.doc.status !== 'verified' ? <button disabled={busy} onClick={() => runAction(`${d.label} approved.`, () => apiRequest(`admin/vendors/${vendor.vendor_id}/documents/verify`, {
                         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document_ids: [d.doc!.id], status: 'verified', notify: false }),
                       }).then(() => undefined))}>Approve</button> : null}
-                      {can('cafes.write') && navigate ? <button onClick={() => navigate('approval', { vendorId: vendor.vendor_id })}>Review in Verification</button> : null}
+                      {canWrite && navigate ? <button onClick={() => navigate('approval', { vendorId: vendor.vendor_id })}>Review in Verification</button> : null}
                     </div>
                   </div> : null}
                 </div>
@@ -208,17 +223,17 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
             </div>
           </section> : null}
 
-          {activeTab === 'operations' ? <section className="e2e-card">
+          {activeTab === 'operations' && canWrite ? <section className="e2e-card">
             <h3>Credentials</h3>
             <div className="form-grid-compact two">
               <label>New PIN<input value={pin} maxLength={4} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="auto if blank" /></label>
               <label>Password<input value={password} onChange={(e) => setPassword(e.target.value)} placeholder="auto if blank" /></label>
             </div>
             <div className="inline-actions">
-              <button onClick={() => confirmAndRun('Reset this cafe PIN? The owner will need the new credentials.', 'PIN reset.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/credentials/reset-pin`, {
+              <button disabled={busy || (pin.length > 0 && pin.length < 4)} onClick={() => confirmAndRun('Reset this cafe PIN? The owner will need the new credentials.', 'PIN reset.', () => apiRequest<{ data?: { pin_code?: string } }>(`admin/vendors/${vendor.vendor_id}/credentials/reset-pin`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: pin || undefined }),
-              }).then(() => { setPin(''); }))}>Reset PIN</button>
-              <button onClick={() => confirmAndRun('Reset this cafe password and notify the owner?', 'Password reset.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/credentials/reset-password`, {
+              }).then((d) => { setPin(''); return d.data?.pin_code ? `PIN reset. The new PIN is ${d.data.pin_code}. Give it to the owner.` : undefined; }))}>Reset PIN</button>
+              <button disabled={busy} onClick={() => confirmAndRun('Reset this cafe password and notify the owner?', 'Password reset.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/credentials/reset-password`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: password || undefined, notify: true }),
               }).then(() => { setPassword(''); }))}>Reset Password</button>
             </div>
@@ -226,22 +241,23 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
 
           {activeTab === 'operations' ? <CafeDataReset vendorId={vendor.vendor_id} canClear={can('cafes.delete')} onCleared={onChanged} /> : null}
 
-          {activeTab === 'devices' ? <CafeDevices vendorId={vendor.vendor_id} canUnlink={can('cafes.write')} /> : null}
+          {activeTab === 'devices' ? <CafeDevices vendorId={vendor.vendor_id} canUnlink={canWrite} /> : null}
 
           {activeTab === 'team' ? <section className="e2e-card">
             <h3>Team Access</h3>
-            {(detail?.team_access?.staff || []).slice(0, 4).map((staff) => (
-              <div className="mini-row" key={staff.id}><span>{staff.name} · {staff.role}</span><div className="inline-actions"><b>{staff.is_active ? 'active' : 'inactive'}</b><button onClick={() => runAction(`Staff ${staff.is_active ? 'disabled' : 'enabled'}.`, () => apiRequest(`admin/vendors/${vendor.vendor_id}/team-access/staff/${staff.id}`, {
+            {(detail?.team_access?.staff || []).map((staff) => (
+              <div className="mini-row" key={staff.id}><span>{staff.name} · {staff.role}</span><div className="inline-actions"><b>{staff.is_active ? 'active' : 'inactive'}</b>{canWrite ? <><button disabled={busy} onClick={() => runAction(`Staff ${staff.is_active ? 'disabled' : 'enabled'}.`, () => apiRequest(`admin/vendors/${vendor.vendor_id}/team-access/staff/${staff.id}`, {
                 method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_active: !staff.is_active }),
-              }).then(() => undefined))}>{staff.is_active ? 'Disable' : 'Enable'}</button><button className="danger" onClick={() => runAction('Staff removed.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/team-access/staff/${staff.id}`, { method: 'DELETE' }).then(() => undefined))}>Remove</button></div></div>
+              }).then(() => undefined))}>{staff.is_active ? 'Disable' : 'Enable'}</button><button className="danger" disabled={busy} onClick={() => confirmAndRun(`Remove ${staff.name} from this cafe? They can no longer sign in to its dashboard.`, 'Staff removed.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/team-access/staff/${staff.id}`, { method: 'DELETE' }).then(() => undefined))}>Remove</button></> : null}</div></div>
             ))}
-            <div className="form-grid-compact two">
+            {detail?.team_access && !detail.team_access.staff.length ? <p>No staff yet. The owner uses their own login.</p> : null}
+            {canWrite ? <><div className="form-grid-compact two">
               <label>Staff Name<input value={staffName} onChange={(e) => setStaffName(e.target.value)} /></label>
               <label>Role<input value="staff" readOnly /></label>
             </div>
-            <button onClick={() => runAction('Staff added.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/team-access/staff`, {
-              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: staffName, role: 'staff', is_active: true }),
-            }).then(() => { setStaffName(''); }))}>Add Staff</button>
+            <div className="inline-actions"><button disabled={busy || !staffName.trim()} onClick={() => runAction('Staff added.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/team-access/staff`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: staffName.trim(), role: 'staff', is_active: true }),
+            }).then(() => { setStaffName(''); }))}>Add Staff</button></div></> : null}
           </section> : null}
 
           {activeTab === 'plan' ? <NextCharge vendorId={vendor.vendor_id} cafeName={name} plans={plans} canChange={can('money.write')} refreshKey={detail} onChanged={() => { void load(); onChanged(); }} /> : null}
@@ -257,38 +273,38 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
               <label>Amount<input type="number" min="0" value={manualAmount} onChange={(event) => setManualAmount(event.target.value)} placeholder="0" /></label>
             </div>
             <div className="inline-actions">
-              <button disabled={!manualPlan || !manualStart || !manualEnd} onClick={applyManualPlan}>Apply Period</button>
+              <button disabled={busy || !manualPlan || !manualStart || !manualEnd} onClick={applyManualPlan}>Apply Period</button>
               {soldCodes.map((code) => (
-                <button key={code} onClick={() => confirmAndRun(`Change this cafe to the ${planName(code)} plan?`, `Plan changed to ${planName(code)}.`, () => apiRequest(`admin/vendors/${vendor.vendor_id}/subscriptions/change`, {
+                <button key={code} disabled={busy} onClick={() => confirmAndRun(`Change this cafe to the ${planName(code)} plan?`, `Plan changed to ${planName(code)}.`, () => apiRequest(`admin/vendors/${vendor.vendor_id}/subscriptions/change`, {
                   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ package_code: code, immediate: true }),
                 }).then(() => undefined))}>{planName(code)}</button>
               ))}
-              <button onClick={() => confirmAndRun('Provision the default subscription plan for this cafe?', 'Default plan provisioned.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/subscriptions/provision-default`, { method: 'POST' }).then(() => undefined))}>Default Plan</button>
+              <button disabled={busy} onClick={() => confirmAndRun('Provision the default subscription plan for this cafe?', 'Default plan provisioned.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/subscriptions/provision-default`, { method: 'POST' }).then(() => undefined))}>Default Plan</button>
             </div></> : <p>Changing the plan needs a Finance, Admin or Owner account.</p>}
           </section> : null}
 
-          {activeTab === 'bookings' ? <CafeBookings vendorId={vendor.vendor_id} canWrite={can('cafes.write')} /> : null}
+          {activeTab === 'bookings' ? <CafeBookings vendorId={vendor.vendor_id} canWrite={canWrite} /> : null}
 
           {activeTab === 'bookings' && bookingQueue.length ? <section className="e2e-card booking-queue-card">
             <h3>Kiosk queue</h3>
-            {bookingQueue.slice(0, 6).map((entry) => <div className="mini-row" key={entry.id}><span>#{entry.booking_id || entry.id} · Console {entry.console_id}</span><select value={entry.status} onChange={(event) => runAction('Queue entry updated.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/booking-queue/${entry.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: event.target.value }) }).then(() => undefined))}><option value="queued">Queued</option><option value="started">Started</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></div>)}
+            {queueRows.map((entry) => <div className="mini-row" key={entry.id}><span>#{entry.booking_id || entry.id} · Console {entry.console_id}</span><select aria-label={`Status of queue entry ${entry.id}`} disabled={busy || !canWrite} value={entry.status} onChange={(event) => runAction('Queue entry updated.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/booking-queue/${entry.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: event.target.value }) }).then(() => undefined))}><option value="queued">Queued</option><option value="started">Started</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></div>)}
           </section> : null}
 
-          {activeTab === 'notices' ? <section className="e2e-card">
+          {activeTab === 'notices' && canWrite ? <section className="e2e-card">
             <h3>Owner Notices</h3>
             <label>Message<textarea value={ownerMessage} onChange={(event) => setOwnerMessage(event.target.value)} placeholder="Add an optional note for the cafe owner" /></label>
             <label>Promotion plan<select value={promotionPlan} onChange={(event) => setPromotionPlan(event.target.value)}>{soldCodes.map((code) => <option key={code} value={code}>{planName(code)}</option>)}</select></label>
             <div className="inline-actions">
-              <button onClick={() => confirmAndRun(`Send the ${planName(promotionPlan)} promotion to this cafe?`, 'Promotion email sent.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/notifications/promotion/early-onboard`, {
+              <button disabled={busy} onClick={() => confirmAndRun(`Send the ${planName(promotionPlan)} promotion to this cafe?`, 'Promotion email sent.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/notifications/promotion/early-onboard`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sent_by: 'super_admin_dashboard', message: ownerMessage || undefined, package_code: promotionPlan }),
               }).then(() => undefined))}>Send Promotion</button>
-              <button onClick={() => confirmAndRun('Send this deactivation notice to the cafe owner?', 'Deactivation notice sent.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/notifications/deactivation`, {
+              <button disabled={busy} onClick={() => confirmAndRun('Send this deactivation notice to the cafe owner?', 'Deactivation notice sent.', () => apiRequest(`admin/vendors/${vendor.vendor_id}/notifications/deactivation`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: ownerMessage || 'Admin review', sent_by: 'super_admin_dashboard' }),
               }).then(() => undefined))}>Send Notice</button>
             </div>
           </section> : null}
 
-          {activeTab === 'followups' ? <VendorFollowups vendorId={vendor.vendor_id} canWrite={can('cafes.write')} /> : null}
+          {activeTab === 'followups' ? <VendorFollowups vendorId={vendor.vendor_id} canWrite={canWrite} /> : null}
           {activeTab === 'activity' ? <VendorActivity vendorId={vendor.vendor_id} /> : null}
         </div>
     </Drawer>

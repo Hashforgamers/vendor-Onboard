@@ -183,7 +183,8 @@ export function Drawer({ title, subtitle, onClose, children, width = 760, action
 }) {
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    // With one drawer over another, Escape closes only the top one.
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && [...document.querySelectorAll('.cx-drawer')].at(-1) === panel.current) onClose(); };
     window.addEventListener('keydown', onKey);
     panel.current?.focus();
     const previous = document.body.style.overflow;

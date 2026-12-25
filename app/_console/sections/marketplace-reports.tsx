@@ -1,13 +1,15 @@
 'use client';
 
-/* Marketplace money, read only: one row per order (transactions), one row per payout instalment
+/* Marketplace money: one row per order (transactions), one row per payout instalment
    (settlements), both split by B2B and B2C, and a Delhivery price check. Same figures as the partner
-   console. Goes through /api/marketplace/reports and /api/marketplace/shipping-quote (server-side, internal key). */
+   console. An order number opens the order, where payouts are recorded. */
 
 import { useCallback, useEffect, useState } from 'react';
 import { Download, RefreshCcw } from 'lucide-react';
 import { EmptyState, Notice, PageHeader, Pager, Pill, Segmented, SkeletonRows, StatCard, Tabs, errorText, formatDate } from '../ui';
+import { marketplacePost, marketplaceRequest } from '../marketplace-api';
 import { BoxDrawing } from './box-drawing';
+import { OrderDrawer } from './marketplace-orders';
 import type { SectionProps } from '../shell';
 import { Channel, SETTLEMENT_COLUMNS, Settlement, TXN_COLUMNS, Txn, kg, money, payoutStatus, toCsv, volumetricGrams } from './marketplace-reports-lib';
 
@@ -22,48 +24,43 @@ const EMPTY: Filters = { vendor_id: '', channel: '', from: '', through: '', date
 const STATES: Record<string, string> = { ready: 'Ready for payout', scheduled: 'Scheduled', processing: 'Transfer in progress', paid: 'Paid', hold: 'On hold', failed: 'Transfer failed' };
 const STATE_TONE: Record<string, 'good' | 'warn' | 'bad' | 'accent' | 'neutral'> = { paid: 'good', ready: 'accent', processing: 'accent', hold: 'warn', failed: 'bad' };
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api/marketplace/${path}`, { ...init, cache: 'no-store' });
-  const data = await res.json().catch(() => ({})) as Record<string, unknown>;
-  if (res.status === 401 && (data.code === 'signed_out' || data.code === 'session_expired')) window.location.href = `/login?next=${encodeURIComponent(window.location.pathname + window.location.hash)}`;
-  if (!res.ok) throw new Error(res.status === 404 ? 'The marketplace backend does not have these reports yet. Deploy hash-medusa first.' : String(data.message || data.error || `Request failed (${res.status})`));
-  return data as T;
-}
 const queryFor = (tab: Tab, f: Filters, limit: number, offset: number) => new URLSearchParams({
   view: tab === 'settlements' ? 'payouts' : 'transactions', limit: String(limit), offset: String(offset),
   ...Object.fromEntries(Object.entries(f).filter(([k, v]) => v && (tab === 'settlements' || !['date_basis', 'status'].includes(k)))),
 });
 
 const ChannelPill = ({ channel }: { channel: Channel }) => <Pill tone={channel === 'b2b' ? 'accent' : 'neutral'}>{channel.toUpperCase()}</Pill>;
-const OrderCell = ({ row, note }: { row: Txn | Settlement; note: string }) => (
-  <span className="cx-cell-main"><strong title={row.order_id}>{row.display_id ? `#${row.display_id}` : row.order_id}</strong><small>{row.vendor_name} · {note}</small></span>
+const OrderCell = ({ row, note, onOpen }: { row: Txn | Settlement; note: string; onOpen: (orderId: string) => void }) => (
+  <span className="cx-cell-main"><button type="button" className="cx-inline-link" title={row.order_id} onClick={() => onOpen(row.order_id)}>{row.display_id ? `#${row.display_id}` : row.order_id}</button><small>{row.vendor_name} · {note}</small></span>
 );
 
 export default function MarketplaceReports({ tab: initial }: SectionProps) {
-  const [tab, setTab] = useState<Tab>(initial === 'settlements' || initial === 'quote' ? initial : 'transactions');
+  const [tab, setTab] = useState<Tab>(initial === 'payouts-ready' ? 'settlements' : initial === 'settlements' || initial === 'quote' ? initial : 'transactions');
   const [partners, setPartners] = useState<Partner[]>([]);
-  useEffect(() => { call<{ partners: Partner[] }>('partners').then((d) => setPartners(d.partners || [])).catch(() => setPartners([])); }, []);
+  useEffect(() => { marketplaceRequest<{ partners: Partner[] }>('partners').then((d) => setPartners(d.partners || [])).catch(() => setPartners([])); }, []);
   return (
     <div className="cx-stack">
       <PageHeader title="Marketplace reports" />
       <Tabs value={tab} onChange={setTab} tabs={[{ id: 'transactions', label: 'Transactions' }, { id: 'settlements', label: 'Settlements' }, { id: 'quote', label: 'Get quotation' }]} />
-      {tab === 'quote' ? <Quotation partners={partners} /> : <ReportTable key={tab} tab={tab} partners={partners} />}
+      {tab === 'quote' ? <Quotation partners={partners} /> : <ReportTable key={tab} tab={tab} partners={partners} ready={initial === 'payouts-ready' && tab === 'settlements'} />}
     </div>
   );
 }
 
-function ReportTable({ tab, partners }: { tab: 'transactions' | 'settlements'; partners: Partner[] }) {
-  const [filters, setFilters] = useState<Filters>(EMPTY);
+function ReportTable({ tab, partners, ready }: { tab: 'transactions' | 'settlements'; partners: Partner[]; ready: boolean }) {
+  const [filters, setFilters] = useState<Filters>({ ...EMPTY, status: ready ? 'ready' : '' });
   const [page, setPage] = useState(1);
   const [report, setReport] = useState<Report | null>(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  const close = useCallback(() => setOpen(null), []);
   const [error, setError] = useState('');
   const set = (patch: Partial<Filters>) => { setFilters((f) => ({ ...f, ...patch })); setPage(1); };
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true); setError('');
-    try { setReport(await call<Report>(`reports?${queryFor(tab, filters, PER_PAGE, (page - 1) * PER_PAGE)}`, { signal })); }
+    try { setReport(await marketplaceRequest<Report>(`reports?${queryFor(tab, filters, PER_PAGE, (page - 1) * PER_PAGE)}`, { signal })); }
     catch (e) { if (!signal?.aborted) setError(errorText(e, 'Unable to load the report.')); }
     finally { if (!signal?.aborted) setLoading(false); }
   }, [tab, filters, page]);
@@ -74,7 +71,7 @@ function ReportTable({ tab, partners }: { tab: 'transactions' | 'settlements'; p
     try {
       const rows: Array<Txn | Settlement> = [];
       for (;;) {
-        const part = await call<Report>(`reports?${queryFor(tab, filters, 500, rows.length)}`);
+        const part = await marketplaceRequest<Report>(`reports?${queryFor(tab, filters, 500, rows.length)}`);
         const got = (tab === 'settlements' ? part.payouts : part.orders) || [];
         rows.push(...got);
         if (!got.length || rows.length >= part.count) break;
@@ -134,7 +131,7 @@ function ReportTable({ tab, partners }: { tab: 'transactions' | 'settlements'; p
             <div className="cx-tr head cols-mr-txn"><span>Order</span><span>Type</span><span>Customer paid</span><span>Commission</span><span>Courier</span><span>Net to partner</span><span>Payout</span></div>
             {(rows as Txn[]).map((o) => { const s = payoutStatus(o); return (
               <div className="cx-tr cols-mr-txn" key={o.order_id}>
-                <OrderCell row={o} note={formatDate(o.created_at)} /><span><ChannelPill channel={o.sales_channel} /></span>
+                <OrderCell row={o} note={formatDate(o.created_at)} onOpen={setOpen} /><span><ChannelPill channel={o.sales_channel} /></span>
                 <span className="cx-cell-main"><strong>{money(o.customer_paid_minor, o.currency_code)}</strong>{o.customer_refunded_minor ? <small>Refunded {money(o.customer_refunded_minor, o.currency_code)}</small> : null}</span>
                 <span>{money(o.commission_minor, o.currency_code)}</span><span>{o.courier_final ? money(o.courier_fee_minor, o.currency_code) : 'Pending'}</span>
                 <span className="cx-cell-main"><strong>{money(o.seller_entitlement_minor, o.currency_code)}</strong><small>Paid {money(o.paid_minor, o.currency_code)}</small></span>
@@ -147,7 +144,7 @@ function ReportTable({ tab, partners }: { tab: 'transactions' | 'settlements'; p
             <div className="cx-tr head cols-mr-settle"><span>Order</span><span>Type</span><span>Amount</span><span>Due</span><span>Status</span><span>Paid on / UTR</span></div>
             {(rows as Settlement[]).map((s) => (
               <div className="cx-tr cols-mr-settle" key={s.settlement_id}>
-                <OrderCell row={s} note={s.milestone === 'payment' ? 'After payment' : 'After completion'} /><span><ChannelPill channel={s.sales_channel} /></span>
+                <OrderCell row={s} note={s.milestone === 'payment' ? 'After payment' : 'After completion'} onOpen={setOpen} /><span><ChannelPill channel={s.sales_channel} /></span>
                 <span><strong>{money(s.amount_minor, s.currency_code)}</strong></span><span>{formatDate(s.due_at)}</span>
                 <span title={s.hold_reason || s.failure_reason || undefined}><Pill tone={STATE_TONE[s.state] || 'neutral'}>{s.status}</Pill>{s.hold_reason || s.failure_reason ? <small className="mr-reason">{s.hold_reason || s.failure_reason}</small> : null}</span>
                 <span className="cx-cell-main"><strong>{formatDate(s.paid_at)}</strong>{s.reference ? <small title={s.reference}>{s.reference}</small> : null}</span>
@@ -156,7 +153,8 @@ function ReportTable({ tab, partners }: { tab: 'transactions' | 'settlements'; p
         ) : null}
         <Pager pagination={{ page, per_page: PER_PAGE, total, total_pages: Math.ceil(total / PER_PAGE) }} onPage={setPage} loading={loading} />
       </section>
-      <small className="cx-muted">Dates are India time and include the last day. Payouts are recorded in the partner console.</small>
+      <small className="cx-muted">Dates are India time and include the last day. Open an order to record its payout.</small>
+      {open ? <OrderDrawer key={open} orderId={open} onClose={close} onChanged={() => void load()} /> : null}
     </div>
   );
 }
@@ -180,7 +178,7 @@ function Quotation({ partners }: { partners: Partner[] }) {
       if (grams > 30000) throw new Error('One Delhivery parcel can weigh up to 30 kg. Check one box at a time.');
       if (!f.vendor_id && !f.origin_pin) throw new Error('Choose a partner or enter the pickup pincode.');
       const body = { destination_pin: f.destination_pin, ...(f.origin_pin ? { origin_pin: f.origin_pin } : {}), ...(f.vendor_id ? { vendor_id: f.vendor_id } : {}), weight_g: grams, length_cm: Number(f.length_cm), width_cm: Number(f.width_cm), height_cm: Number(f.height_cm), cod_paise: Math.round(Number(f.cod || 0) * 100) };
-      setQuote((await call<{ result: Quote }>('shipping-quote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).result);
+      setQuote((await marketplacePost<{ result: Quote }>('shipping-quote', body)).result);
     } catch (err) { setError(errorText(err, 'Unable to get a quotation.')); } finally { setBusy(false); }
   };
   const pin = { inputMode: 'numeric' as const, maxLength: 6, pattern: '[1-9][0-9]{5}', title: '6 digit pincode' };

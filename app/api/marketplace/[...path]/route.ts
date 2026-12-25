@@ -3,13 +3,16 @@ import { SESSION_COOKIE, memberForSession } from "../../../lib/backend";
 
 export const dynamic = "force-dynamic";
 
-// Server-side bridge to the marketplace backend for partner contracts and Hash team profiles.
-// Paths: contracts, contracts/<id>/document, team, products (review queue), reports, shipping-quote (price check). The internal key never reaches the browser.
+// Server-side bridge to the marketplace (Medusa) backend that powers partners.hashforgamers.com.
+// Paths: partners, orders, contracts, contracts/<id>/document, team, products (review queue), reports, shipping-quote (price check). The internal key never reaches the browser.
 const SETUP = "Setup needed: set MEDUSA_BACKEND_URL and MEDUSA_INTERNAL_API_KEY in this deployment, then redeploy.";
+// The roles that hold cafes.write and money.write in hfg-onboard (services/admin_auth.py).
 const WRITERS = ["owner", "admin", "operations"];
+const MONEY = ["owner", "admin", "finance"];
+const MONEY_ACTIONS = ["record_manual_refund", "review_adjustment", "record_payout", "payout_failed", "set_terms", "view_bank", "verify_bank"];
 
 function target(path: string[]) {
-  const ok = (path.length === 1 && ["contracts", "team", "products", "reports", "shipping-quote"].includes(path[0])) || (path.length === 3 && path[0] === "contracts" && /^hct_[\w-]{10,80}$/.test(path[1]) && path[2] === "document");
+  const ok = (path.length === 1 && ["partners", "orders", "contracts", "team", "products", "reports", "shipping-quote"].includes(path[0])) || (path.length === 3 && path[0] === "contracts" && /^hct_[\w-]{10,80}$/.test(path[1]) && path[2] === "document");
   return ok ? path.join("/") : null;
 }
 
@@ -20,9 +23,14 @@ async function forward(request: NextRequest, method: "GET" | "POST", path: strin
   if (!member) return NextResponse.json({ code: "session_expired", error: "Your session has ended. Sign in again." }, { status: 401 });
   const route = target(path);
   if (!route || (method === "POST" && (route.endsWith("/document") || route === "reports"))) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  let body: string | undefined;
   if (method === "POST") {
+    body = await request.text();
+    let action = "";
+    try { action = String(JSON.parse(body)?.action || ""); } catch { return NextResponse.json({ error: "Send the change as JSON." }, { status: 400 }); }
+    const money = ["orders", "partners"].includes(route) && MONEY_ACTIONS.includes(action);
     // A shipping price check changes nothing, so every member can ask for one.
-    if (route !== "shipping-quote" && !WRITERS.includes(member.role)) return NextResponse.json({ code: "forbidden", error: `Your role (${member.role_label}) can't change contracts or team profiles. Ask an owner or admin.` }, { status: 403 });
+    if (route !== "shipping-quote" && !(money ? MONEY : WRITERS).includes(member.role)) return NextResponse.json({ code: "forbidden", error: `Your role (${member.role_label}) can't do this. Ask an owner or admin.` }, { status: 403 });
     const origin = request.headers.get("origin");
     if (origin && origin !== new URL(request.url).origin) return NextResponse.json({ error: "Cross-origin admin mutation denied" }, { status: 403 });
   }
@@ -35,8 +43,7 @@ async function forward(request: NextRequest, method: "GET" | "POST", path: strin
     "x-hash-admin-actor": member.email || member.name || "",
     "x-hash-admin-ip": (request.headers.get("x-forwarded-for") || "").split(",")[0].trim(),
   });
-  let body: string | undefined;
-  if (method === "POST") { body = await request.text(); headers.set("content-type", "application/json"); }
+  if (method === "POST") headers.set("content-type", "application/json");
   const query = new URL(request.url).search;
   try {
     const res = await fetch(`${base}/hash-internal/${route}${query}`, { method, headers, body, cache: "no-store", signal: AbortSignal.timeout(45000) });
