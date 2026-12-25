@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { AlarmClock, ArrowRight, BadgeCheck, Check, ClipboardCheck, FileWarning, MailCheck, Plus, RefreshCcw, Sparkles, Store, UserRound } from 'lucide-react';
+import { AlarmClock, ArrowRight, BadgeCheck, Check, ClipboardCheck, FileWarning, MailCheck, Plus, RefreshCcw, Sparkles, Store, Trophy, UserRound } from 'lucide-react';
 import { apiRequest, cafeLabel, classNames, registeredName, statusTone } from '../lib';
 import type { SectionProps } from '../shell';
 import { EmptyState, Notice, Pill, StatCard, errorText, formatDate, relativeTime, useMember } from '../ui';
@@ -28,6 +28,7 @@ export default function OverviewSection({ navigate }: SectionProps) {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [followups, setFollowups] = useState<Followup[] | null>(null);
   const [queue, setQueue] = useState<QueueRow[] | null>(null);
+  const [hosts, setHosts] = useState<{ counts: { submitted: number }; prizes_overdue: number } | null>(null);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
@@ -39,6 +40,8 @@ export default function OverviewSection({ navigate }: SectionProps) {
       apiRequest<Summary>('admin/console/summary').then(setSummary).catch((e) => setError(errorText(e, 'Overview unavailable.'))),
       apiRequest<{ followups: Followup[] }>('admin/followups?status=open&per_page=6').then((d) => setFollowups(d.followups)).catch(() => setFollowups([])),
       apiRequest<{ cafes: QueueRow[] }>('admin/verification/queue?per_page=5').then((d) => setQueue(d.cafes)).catch(() => setQueue([])),
+      // The card stays out until the tournament host API is live.
+      apiRequest<{ data: typeof hosts }>('admin/organizers?status=submitted').then((d) => setHosts(d.data)).catch(() => setHosts(null)),
     ]);
     setRefreshing(false);
   }, []);
@@ -82,6 +85,7 @@ export default function OverviewSection({ navigate }: SectionProps) {
         <StatCard label="Awaiting re-upload" icon={FileWarning} tone={s?.documents.cafes_awaiting_reupload ? 'bad' : 'neutral'} loading={!s} value={s?.documents.cafes_awaiting_reupload.toLocaleString('en-IN')} hint="cafes with rejected documents" onClick={() => navigate('approval', { tab: 'awaiting_reupload' })} />
         <StatCard label="Follow-ups due" icon={AlarmClock} tone={s?.followups.overdue ? 'bad' : s?.followups.due_today ? 'warn' : 'neutral'} loading={!s} value={s ? (s.followups.overdue + s.followups.due_today).toLocaleString('en-IN') : null} hint={s ? `${s.followups.overdue} overdue · ${s.followups.open} open` : null} onClick={() => navigate('followups')} />
         <StatCard label="Open leads" icon={UserRound} loading={!s} value={s?.leads.open.toLocaleString('en-IN')} hint={s ? `${s.leads.new_7d} new this week` : null} onClick={() => navigate('leads')} />
+        {hosts ? <StatCard label="Hosts to verify" icon={Trophy} tone={hosts.prizes_overdue ? 'bad' : hosts.counts.submitted ? 'warn' : 'neutral'} value={hosts.counts.submitted} hint={hosts.prizes_overdue ? `${hosts.prizes_overdue} tournament prizes overdue` : 'tournament hosts waiting'} onClick={() => navigate('hosts', { tab: 'submitted' })} /> : null}
       </div>
 
       <section className="cx-card">

@@ -313,6 +313,10 @@ button.cx-tr:hover { background: rgba(139, 125, 255, 0.05); }
 .cols-emails { grid-template-columns: 140px minmax(160px, 1.3fr) minmax(200px, 2fr) minmax(120px, 1fr) 90px; }
 .cols-audit { grid-template-columns: 140px minmax(150px, 1.2fr) minmax(220px, 2fr) 140px 80px; }
 .cols-strikes { grid-template-columns: minmax(200px, 2fr) 130px 90px 150px 110px 120px; }
+.cols-hosts { grid-template-columns: minmax(200px, 2fr) 140px 110px 120px 120px; }
+.cols-host-events { grid-template-columns: minmax(200px, 2fr) 130px 80px 90px 150px minmax(120px, auto); }
+.in-drawer .cols-host-events { grid-template-columns: minmax(150px, 2fr) 96px 48px 70px 84px 176px; gap: 10px; padding-inline: 14px; }
+.in-drawer .cx-row-actions { flex-wrap: nowrap; }
 .cx-cell-main { display: grid; gap: 2px; min-width: 0; }
 .cx-cell-main strong { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cx-cell-main small { color: var(--cx-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -576,6 +580,7 @@ button.cx-funnel-stage:hover { border-color: var(--cx-border-strong); background
   .cx-tr { grid-template-columns: minmax(0, 1fr) auto !important; }
   .cx-tr > span:nth-child(n + 3) { display: none; }
   .cx-tr.head { display: none; }
+  .cx-tr.cols-host-events > .cx-row-actions { display: flex; grid-column: 1 / -1; justify-content: flex-start; }
   .cx-followup { flex-direction: column; }
 }
 
