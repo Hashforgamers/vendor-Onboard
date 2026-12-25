@@ -314,6 +314,8 @@ button.cx-tr:hover { background: rgba(139, 125, 255, 0.05); }
 .cols-audit { grid-template-columns: 140px minmax(150px, 1.2fr) minmax(220px, 2fr) 140px 80px; }
 .cols-strikes { grid-template-columns: minmax(200px, 2fr) 130px 90px 150px 110px 120px; }
 .cols-hosts { grid-template-columns: minmax(200px, 2fr) 140px 110px 120px 120px; }
+.cols-host-money { grid-template-columns: minmax(130px, 1.4fr) 1fr 1fr 1fr; }
+.cols-host-prices { grid-template-columns: 1fr 1fr 1fr 34px; }
 .cols-host-events { grid-template-columns: minmax(200px, 2fr) 130px 80px 90px 150px minmax(120px, auto); }
 .in-drawer .cols-host-events { grid-template-columns: minmax(150px, 2fr) 96px 48px 70px 84px 176px; gap: 10px; padding-inline: 14px; }
 .in-drawer .cx-row-actions { flex-wrap: nowrap; }
