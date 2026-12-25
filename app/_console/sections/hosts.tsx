@@ -79,6 +79,12 @@ function TournamentRows({ rows, onOpen, act, busy }: { rows: Tournament[]; onOpe
   );
 }
 
+// What to say after an action that emails someone. hfg-dashboard answers email_sent: false when the email did not go out.
+type Message = { tone: 'good' | 'warn'; text: string };
+const mailNotice = (done: string, sent: string, saved?: { email_sent?: boolean }): Message => saved?.email_sent === false
+  ? { tone: 'warn', text: `${done} The email could not be sent, so tell them yourself. The reason is in Settings, System emails, Send log.` }
+  : { tone: 'good', text: `${done} ${sent}`.trim() };
+
 function HostDrawer({ id, onClose, onChanged }: { id: number; onClose: () => void; onChanged: () => void }) {
   const { can } = useMember();
   const editable = can('cafes.write');
@@ -88,7 +94,7 @@ function HostDrawer({ id, onClose, onChanged }: { id: number; onClose: () => voi
   const [note, setNote] = useState(''); const [adminNote, setAdminNote] = useState('');
   const [invite, setInvite] = useState({ email: '', role: 'manager' });
   const [cancel, setCancel] = useState<Tournament | null>(null); const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [notice, setNotice] = useState<Message | null>(null);
 
   const load = useCallback(async () => {
     const data = (await apiRequest<{ data: Detail }>(`admin/organizers/${id}`)).data;
@@ -97,14 +103,14 @@ function HostDrawer({ id, onClose, onChanged }: { id: number; onClose: () => voi
   }, [id]);
   useEffect(() => { load().catch((e) => setError(errorText(e, 'Could not load this host.'))); }, [load]);
 
-  const run = async (path: string, init: RequestInit, done: string) => {
-    setBusy(true); setError(''); setNotice('');
-    try { await apiRequest(`admin/organizers/${id}${path}`, init); await load(); onChanged(); setNotice(done); return true; }
+  const run = async (path: string, init: RequestInit, done: string, sent = '') => {
+    setBusy(true); setError(''); setNotice(null);
+    try { const saved = (await apiRequest<{ data?: { email_sent?: boolean } }>(`admin/organizers/${id}${path}`, init)).data; await load(); onChanged(); setNotice(mailNotice(done, sent, saved)); return true; }
     catch (e) { setError(errorText(e, 'That did not work.')); return false; } finally { setBusy(false); }
   };
   const decide = async (action: string, needsNote: boolean) => {
     if (needsNote && !note.trim()) { setError('Write a reason first. The host gets it by email.'); return; }
-    if (await run('/decision', json({ action, note }), 'Saved. The owners get an email.')) setNote('');
+    if (await run('/decision', json({ action, note }), 'Saved.', 'The owners get an email.')) setNote('');
   };
   const host = detail?.organizer;
 
@@ -113,7 +119,7 @@ function HostDrawer({ id, onClose, onChanged }: { id: number; onClose: () => voi
       actions={host?.status === 'verified' && host.slug ? <a className="cx-button ghost" href={`${WEBSITE}/organizers/${host.slug}`} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /> Public page</a> : undefined}>
       <div className="cx-stack">
         <Notice tone="bad" onClose={() => setError('')}>{error}</Notice>
-        <Notice tone="good" onClose={() => setNotice('')}>{notice}</Notice>
+        <Notice tone={notice?.tone} onClose={() => setNotice(null)}>{notice?.text}</Notice>
         {!detail || !host ? (error ? null : <SkeletonRows rows={5} columns={3} />) : <>
           <Tabs value={tab} onChange={setTab} tabs={[{ id: 'review', label: 'Verification' }, { id: 'edit', label: 'Edit details', hidden: !editable },
             { id: 'team', label: 'Team', badge: detail.members.length }, { id: 'tournaments', label: 'Tournaments', badge: detail.tournaments.length }, { id: 'activity', label: 'Activity' }]} />
@@ -168,7 +174,7 @@ function HostDrawer({ id, onClose, onChanged }: { id: number; onClose: () => voi
                   <button className="cx-button small ghost" disabled={busy} onClick={() => { if (window.confirm(`Remove ${m.email}?`)) void run(`/team/${m.id}`, { method: 'DELETE' }, 'Removed.'); }}>Remove</button>
                 </div> : <Pill>{m.role}</Pill>}
               </div>))}</div>
-            {editable ? <form className="cx-form-actions" onSubmit={async (e) => { e.preventDefault(); if (await run('/team', json(invite), 'Added. They get an email.')) setInvite({ email: '', role: 'manager' }); }}>
+            {editable ? <form className="cx-form-actions" onSubmit={async (e) => { e.preventDefault(); if (await run('/team', json(invite), 'Added.', 'They get an email.')) setInvite({ email: '', role: 'manager' }); }}>
               <input className="cx-input" type="email" required placeholder="name@example.com" aria-label="Email of the new member" value={invite.email} onChange={(e) => setInvite({ ...invite, email: e.target.value })} />
               <select className="cx-select" aria-label="Role of the new member" value={invite.role} onChange={(e) => setInvite({ ...invite, role: e.target.value })}><option value="owner">Owner</option><option value="manager">Manager</option><option value="referee">Referee</option></select>
               <button className="cx-button" disabled={busy}><UserPlus size={14} /> Add</button>
@@ -205,7 +211,7 @@ export default function HostsSection({ tab: routeTab }: SectionProps) {
   const [search, setSearch] = useState(''); const query = useDebounced(search);
   const [openId, setOpenId] = useState<number | null>(null);
   const [form, setForm] = useState<typeof NEW | null>(null);
-  const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [notice, setNotice] = useState<Message | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -221,8 +227,8 @@ export default function HostsSection({ tab: routeTab }: SectionProps) {
   const create = async () => {
     setBusy(true); setError('');
     try {
-      const made = (await apiRequest<{ data: Host }>('admin/organizers', json(form))).data;
-      setForm(null); setNotice(`${made.name} is added. They get an email and sign in with it.`); await load(); setOpenId(made.id);
+      const made = (await apiRequest<{ data: Host & { email_sent?: boolean } }>('admin/organizers', json(form))).data;
+      setForm(null); setNotice(mailNotice(`${made.name} is added.`, 'They get an email and sign in with that address.', made)); await load(); setOpenId(made.id);
     } catch (e) { setError(errorText(e, 'Could not add this host.')); } finally { setBusy(false); }
   };
   const counts = data?.counts;
@@ -233,7 +239,7 @@ export default function HostsSection({ tab: routeTab }: SectionProps) {
         <button className="cx-button ghost" onClick={() => void load()}><RefreshCcw size={15} /> Refresh</button>
         {editable ? <button className="cx-button primary" onClick={() => setForm(form ? null : NEW)}><Plus size={15} /> Add host</button> : null}</>} />
       <Notice tone="bad" onClose={() => setError('')}>{error}</Notice>
-      <Notice tone="good" onClose={() => setNotice('')}>{notice}</Notice>
+      <Notice tone={notice?.tone} onClose={() => setNotice(null)}>{notice?.text}</Notice>
 
       <div className="cx-stat-grid">
         <StatCard label="To verify" icon={ShieldAlert} tone={counts?.submitted ? 'warn' : 'neutral'} loading={!data} value={counts?.submitted} hint="Applications waiting for Hash" onClick={() => setFilter('submitted')} />
