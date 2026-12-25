@@ -21,7 +21,6 @@ export default function CafeBookings({ vendorId, canWrite }: { vendorId: number;
   const [date, setDate] = useState('');
   const [page, setPage] = useState(1);
   const [data, setData] = useState<BookingPage | null>(null);
-  const [open, setOpen] = useState<{ id: number; mode: 'edit' | 'discard' } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -47,9 +46,8 @@ export default function CafeBookings({ vendorId, canWrite }: { vendorId: number;
 
   useEffect(() => { void load(); }, [load]);
 
-  const show = (change: () => void) => { change(); setPage(1); setOpen(null); setNotice(''); };
-  const toggle = (id: number, mode: 'edit' | 'discard') => { setNotice(''); setOpen(open?.id === id && open.mode === mode ? null : { id, mode }); };
-  const done = (text: string) => { setNotice(text); setOpen(null); void load(); };
+  const show = (change: () => void) => { change(); setPage(1); setNotice(''); };
+  const done = (text: string) => { setNotice(text); void load(); };
   const list = data?.bookings || [];
 
   return (
@@ -69,36 +67,49 @@ export default function CafeBookings({ vendorId, canWrite }: { vendorId: number;
       {!data && busy ? <div className="action-notice">Loading bookings…</div> : null}
       {data && !list.length ? <p className="cafe-bookings-empty">{term || date ? 'No booking matches.' : { upcoming: 'No upcoming bookings.', live: 'Nobody is playing right now.', past: 'No past bookings.', discarded: 'No discarded bookings.' }[view]}</p> : null}
 
-      {list.length ? <ul className={classNames('cafe-bookings-list', busy && 'loading')}>
-        {list.map((b) => {
-          const mode = open?.id === b.booking_id ? open.mode : null;
-          return (
-            <li key={b.booking_id} className={mode ? 'open' : ''}>
-              <div className="cafe-booking">
-                <div className="cafe-booking-main">
-                  <strong>{b.customer.name}{b.players > 1 ? ` · ${b.players} players` : ''}</strong>
-                  <span>{whenLabel(b)}</span>
-                  <small>#{b.booking_id} · {b.device}{b.stations.length ? ` · ${b.stations.join(', ')}` : ''} · {b.source}{b.customer.phone ? ` · ${b.customer.phone}` : ''}</small>
-                </div>
-                <div className="cafe-booking-side">
-                  <Pill tone={viewTone(b)}>{b.status_label}</Pill>
-                  <small>{b.payment.label}{b.payment.status !== 'unknown' ? ` · ${b.payment.method_label}` : ''}</small>
-                </div>
-                {canWrite && (b.can_change_time || b.can_change_station || b.can_discard) ? <div className="cafe-booking-actions">
-                  {b.can_change_time || b.can_change_station ? <button type="button" aria-expanded={mode === 'edit'} onClick={() => toggle(b.booking_id, 'edit')}><CalendarClock size={14} /> Change</button> : null}
-                  {b.can_discard ? <button type="button" className="danger" aria-expanded={mode === 'discard'} onClick={() => toggle(b.booking_id, 'discard')}><Trash2 size={14} /> Discard</button> : null}
-                </div> : null}
-              </div>
-              {mode === 'edit' ? <ChangeBooking key={b.booking_id} vendorId={vendorId} booking={b} onDone={done} /> : null}
-              {mode === 'discard' ? <DiscardBooking key={b.booking_id} vendorId={vendorId} booking={b} onDone={done} onCancel={() => setOpen(null)} /> : null}
-            </li>
-          );
-        })}
-      </ul> : null}
+      {list.length ? <BookingList key={`${view}:${term}:${date}:${page}`} bookings={list} busy={busy} canWrite={canWrite} cafeOf={() => vendorId} onOpen={() => setNotice('')} onDone={done} /> : null}
       {view === 'live' && list.length ? <p>A running session can&apos;t be changed or discarded here. Ask the cafe to end it first.</p> : null}
-      <Pager loading={busy} onPage={(p) => { setPage(p); setOpen(null); setNotice(''); }}
+      <Pager loading={busy} onPage={(p) => { setPage(p); setNotice(''); }}
         pagination={data ? { page: data.page, per_page: PAGE_SIZE, total: data.total, total_pages: data.pages } : null} />
     </section>
+  );
+}
+
+/** Rows of bookings with Change and Discard, for one cafe or for all of them. */
+export function BookingList<T extends CafeBooking>({ bookings, busy, canWrite, cafeOf, cafeLink, onOpen, onDone }: {
+  bookings: T[]; busy: boolean; canWrite: boolean; cafeOf: (booking: T) => number; cafeLink?: (booking: T) => React.ReactNode; onOpen: () => void; onDone: (text: string) => void;
+}) {
+  const [open, setOpen] = useState<{ id: number; mode: 'edit' | 'discard' } | null>(null);
+  const toggle = (id: number, mode: 'edit' | 'discard') => { onOpen(); setOpen(open?.id === id && open.mode === mode ? null : { id, mode }); };
+  const done = (text: string) => { setOpen(null); onDone(text); };
+  return (
+    <ul className={classNames('cafe-bookings-list', busy && 'loading')}>
+      {bookings.map((b) => {
+        const mode = open?.id === b.booking_id ? open.mode : null;
+        const vendorId = cafeOf(b);
+        return (
+          <li key={b.booking_id} className={mode ? 'open' : ''}>
+            <div className="cafe-booking">
+              <div className="cafe-booking-main">
+                <strong>{b.customer.name}{b.players > 1 ? ` · ${b.players} players` : ''}</strong>
+                <span>{whenLabel(b)}{cafeLink ? <> at {cafeLink(b)}</> : null}</span>
+                <small>#{b.booking_id} · {b.device}{b.stations.length ? ` · ${b.stations.join(', ')}` : ''} · {b.source}{b.customer.phone ? ` · ${b.customer.phone}` : ''}</small>
+              </div>
+              <div className="cafe-booking-side">
+                <Pill tone={viewTone(b)}>{b.status_label}</Pill>
+                <small>{b.payment.label}{b.payment.status !== 'unknown' ? ` · ${b.payment.method_label}` : ''}</small>
+              </div>
+              {canWrite && (b.can_change_time || b.can_change_station || b.can_discard) ? <div className="cafe-booking-actions">
+                {b.can_change_time || b.can_change_station ? <button type="button" aria-expanded={mode === 'edit'} onClick={() => toggle(b.booking_id, 'edit')}><CalendarClock size={14} /> Change</button> : null}
+                {b.can_discard ? <button type="button" className="danger" aria-expanded={mode === 'discard'} onClick={() => toggle(b.booking_id, 'discard')}><Trash2 size={14} /> Discard</button> : null}
+              </div> : null}
+            </div>
+            {mode === 'edit' ? <ChangeBooking vendorId={vendorId} booking={b} onDone={done} /> : null}
+            {mode === 'discard' ? <DiscardBooking vendorId={vendorId} booking={b} onDone={done} onCancel={() => setOpen(null)} /> : null}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

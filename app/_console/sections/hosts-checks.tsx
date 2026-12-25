@@ -25,6 +25,7 @@ const json = (body: unknown, method = 'POST') => ({ method, headers: { 'Content-
 export const rupees = (value: number) => `₹${value.toLocaleString('en-IN')}`;
 
 export function HostChecks({ hostId, kind, status, checks, editable, busy, run }: { hostId: number; kind: string; status: string; checks: Checks; editable: boolean; busy: boolean; run: Run }) {
+  const { can } = useMember();
   return (
     <>
       <section className="cx-card">
@@ -36,7 +37,7 @@ export function HostChecks({ hostId, kind, status, checks, editable, busy, run }
         })}</div>
         <dl className="cx-kv"><div><dt>Verification fee</dt><dd>{checks.fee_paid_at ? `${checks.fee ? `${rupees(checks.fee)}, ` : ''}paid ${formatDate(checks.fee_paid_at, true)}` : checks.fee ? `${rupees(checks.fee)}, not paid` : 'Nothing to pay'}</dd></div></dl>
       </section>
-      {kind === 'college' ? <CollegeAccount key={JSON.stringify(checks.payment)} checks={checks} editable={editable} busy={busy} verified={status === 'verified'} run={run} /> : null}
+      {kind === 'college' ? <CollegeAccount key={JSON.stringify(checks.payment)} checks={checks} editable={can('money.write')} busy={busy} verified={status === 'verified'} run={run} /> : null}
     </>
   );
 }
@@ -104,7 +105,7 @@ function CollegeAccount({ checks, editable, busy, verified, run }: { checks: Che
         {editable ? <div className="cx-form-actions">
           {payment.details ? <button className="cx-button ghost" disabled={busy} onClick={() => { if (window.confirm('Take this account away? The college cannot charge for entry until you add one.')) void run('/payment-details', json({ payment: null }, 'PUT'), 'Account removed.'); }}>Remove</button> : null}
           <button className="cx-button primary" disabled={busy || !form.name.trim()} onClick={() => void run('/payment-details', json({ payment: form }, 'PUT'), 'Teams now pay to this account.')}>{payment.set_at ? 'Save changes' : 'Accept this account'}</button>
-        </div> : null}
+        </div> : <p className="cx-muted">Accepting or changing it needs a Finance, Admin or Owner account.</p>}
       </> : null}
     </section>
   );

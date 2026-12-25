@@ -4,17 +4,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import {
-  BarChart3, Bell, BookOpenCheck, HeartHandshake, ChevronDown, ClipboardCheck, Gamepad2, Grid2X2, Handshake, KeyRound, LogOut, Mail, Megaphone,
-  Monitor, Package, ReceiptText, Search, Settings, SlidersHorizontal, Store, TimerReset, Trophy, Tv, UserRound, WalletCards,
+  BarChart3, Bell, BookOpenCheck, CalendarDays, HeartHandshake, ChevronDown, ClipboardCheck, Gamepad2, Grid2X2, Handshake, KeyRound, LogOut, Mail, Megaphone,
+  Monitor, Package, ReceiptText, Search, Settings, ShoppingBag, SlidersHorizontal, Store, TimerReset, Trophy, Tv, UserRound, WalletCards,
 } from 'lucide-react';
 import { HASH_LOGO_URL, apiRequest, cafeLabel, classNames, registeredName } from './lib';
 import { Member, MemberContext, SkeletonRows, initials, useDebounced } from './ui';
 
 export type SectionId =
-  | 'overview' | 'analytics' | 'cafes' | 'leads' | 'winback' | 'approval' | 'followups' | 'delay-strikes'
+  | 'overview' | 'analytics' | 'cafes' | 'bookings' | 'leads' | 'winback' | 'approval' | 'followups' | 'delay-strikes'
   | 'hosts'
   | 'payments' | 'plans'
-  | 'games' | 'partners' | 'products' | 'marketplace-reports'
+  | 'marketplace-orders' | 'products' | 'partners' | 'marketplace-reports' | 'games'
   | 'whatsapp' | 'newsletter' | 'notification-context'
   | 'kiosk' | 'tv-releases' | 'settings';
 
@@ -29,6 +29,7 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
     label: 'Cafes',
     items: [
       { id: 'cafes', label: 'All cafes', icon: Store, keywords: 'onboarded registry vendors subscription plan next payment' },
+      { id: 'bookings', label: 'Bookings and refunds', icon: CalendarDays, keywords: 'slots reservations gamer player discard cancel money back razorpay' },
       { id: 'leads', label: 'Onboarding leads', icon: UserRound, keywords: 'pipeline signups funnel' },
       { id: 'winback', label: 'Win-back', icon: HeartHandshake, keywords: 'churned lost hidden comeback reactivate offer retention' },
       { id: 'approval', label: 'Verification', icon: ClipboardCheck, keywords: 'documents approval kyc review' },
@@ -39,7 +40,7 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
   {
     label: 'Tournaments',
     items: [
-      { id: 'hosts', label: 'Tournament hosts', icon: Trophy, keywords: 'esports organizers organisers verify prizes partner events' },
+      { id: 'hosts', label: 'Tournament hosts', icon: Trophy, keywords: 'esports organizers organisers verify prizes partner events all tournaments complaints disputes cafe' },
     ],
   },
   {
@@ -50,14 +51,15 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
     ],
   },
   {
-    label: 'Catalog',
+    label: 'Marketplace',
     items: [
-      { id: 'games', label: 'Games', icon: Gamepad2 },
-      { id: 'partners', label: 'Partners', icon: Handshake, keywords: 'collaborators brands' },
+      { id: 'marketplace-orders', label: 'Marketplace orders', icon: ShoppingBag, keywords: 'delivery tracking cancel refund payout utr customer shipping' },
       { id: 'products', label: 'Products', icon: Package, keywords: 'marketplace inventory' },
+      { id: 'partners', label: 'Partners', icon: Handshake, keywords: 'collaborators brands commission bank contracts' },
       { id: 'marketplace-reports', label: 'Marketplace reports', icon: ReceiptText, keywords: 'transaction settlement report b2b b2c orders utr commission shipping quotation delhivery rate' },
     ],
   },
+  { label: 'Catalog', items: [{ id: 'games', label: 'Games', icon: Gamepad2 }] },
   {
     label: 'Engagement',
     items: [
@@ -77,9 +79,9 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
 ];
 
 /** The permission a role needs to change things on each page (see Settings > Team & roles).
- * Pages left out are read-only (Analytics) or mix several permissions (Dashboard, Settings). */
+ * Pages left out are read-only (Analytics) or mix several permissions (Dashboard, Bookings, Marketplace orders, Settings). */
 export const SECTION_WRITE_PERMISSION: Partial<Record<string, string>> = {
-  cafes: 'cafes.write', leads: 'cafes.write', winback: 'cafes.write', approval: 'cafes.write', followups: 'cafes.write',
+  cafes: 'cafes.write', leads: 'cafes.write', winback: 'cafes.write', approval: 'cafes.write', followups: 'cafes.write', 'delay-strikes': 'cafes.write',
   hosts: 'cafes.write',
   payments: 'money.write', plans: 'money.write',
   games: 'cafes.write', partners: 'cafes.write', products: 'cafes.write',
@@ -90,7 +92,7 @@ export const SECTION_WRITE_PERMISSION: Partial<Record<string, string>> = {
 export const navItems = navGroups.flatMap((group) => group.items.map((item) => ({ ...item, group: group.label })));
 const SECTION_IDS = new Set<string>(navItems.map((item) => item.id));
 // Old links keep working.
-const ALIASES: Record<string, SectionId> = { 'win-back': 'winback', payouts: 'payments', verification: 'approval', 'cafe-payouts': 'payments', subscriptions: 'cafes' };
+const ALIASES: Record<string, SectionId> = { 'win-back': 'winback', payouts: 'payments', verification: 'approval', 'cafe-payouts': 'payments', subscriptions: 'cafes', orders: 'marketplace-orders' };
 
 const loading = () => <div className="cx-section-loading"><SkeletonRows rows={5} columns={4} /></div>;
 // Each section is its own chunk and loads its own data only when opened.
@@ -98,6 +100,7 @@ const sections: Record<SectionId, React.ComponentType<SectionProps>> = {
   overview: dynamic(() => import('./sections/overview'), { loading }),
   analytics: dynamic(() => import('./sections/analytics'), { loading }),
   cafes: dynamic(() => import('./sections/cafes'), { loading }),
+  bookings: dynamic(() => import('./sections/bookings'), { loading }),
   leads: dynamic(() => import('./sections/leads'), { loading }),
   winback: dynamic(() => import('./sections/winback'), { loading }),
   approval: dynamic(() => import('./sections/verification'), { loading }),
@@ -106,6 +109,7 @@ const sections: Record<SectionId, React.ComponentType<SectionProps>> = {
   hosts: dynamic(() => import('./sections/hosts'), { loading }),
   payments: dynamic(() => import('./sections/payouts'), { loading }),
   plans: dynamic(() => import('./sections/plans'), { loading }),
+  'marketplace-orders': dynamic(() => import('./sections/marketplace-orders'), { loading }),
   games: dynamic(() => import('./sections/games'), { loading }),
   partners: dynamic(() => import('./sections/partners'), { loading }),
   products: dynamic(() => import('./sections/products'), { loading }),
@@ -259,7 +263,7 @@ export default function ConsoleShell() {
             </div>
           </header>
           <main className="cx-content" key={route.id}>
-            <Section key={`${route.id}:${route.tab || ''}`} navigate={navigate} openVendorId={route.vendorId} tab={route.tab} />
+            <Section key={`${route.id}:${route.tab || ''}:${route.vendorId || ''}`} navigate={navigate} openVendorId={route.vendorId} tab={route.tab} />
           </main>
         </div>
         {paletteOpen ? <CommandPalette onClose={() => setPaletteOpen(false)} navigate={navigate} /> : null}

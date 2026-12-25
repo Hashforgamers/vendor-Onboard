@@ -90,3 +90,13 @@ export function discardText(result: DiscardResult) {
   if (result.pass_hours_restored > 0) parts.push(`${result.pass_hours_restored} pass hours given back.`);
   return parts.join(' ');
 }
+
+/** A booking or refund in a list across all cafes also says whose it is. */
+export type AnyCafeBooking = CafeBooking & { vendor_id: number; cafe_name: string };
+export type AnyCafePage = { bookings: AnyCafeBooking[]; page: number; pages: number; total: number; per_page: number; date: string | null };
+export type RefundHolder = 'hash' | 'cafe';
+export type BookingRefund = {
+  id: number; booking_id: number; vendor_id: number; cafe_name: string; amount: number; method_label: string; customer: { name: string; phone: string | null; email: string | null };
+  payment_id: string | null; created_at: string | null; created_by: string | null; reference: string | null; sent_at: string | null;
+};
+export type RefundPage = { refunds: BookingRefund[]; counts: Record<RefundHolder, { count: number; amount: number }>; page: number; pages: number; total: number; per_page: number };

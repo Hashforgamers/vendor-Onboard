@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ExternalLink, FileSignature, RefreshCcw, Search } from 'lucide-react';
+import { marketplaceRequest, type Partner } from './marketplace-api';
+import { PartnerDrawer } from './partner-drawer';
+import { licenceState, modeLabel, percent } from './partner-terms';
 import { useMember } from './ui';
 import { ContractsPanel, TeamPanel, PartnerOption } from './partner-contracts';
 
@@ -10,43 +13,7 @@ import { ContractsPanel, TeamPanel, PartnerOption } from './partner-contracts';
 
 export const PARTNER_CONSOLE_URL = (process.env.NEXT_PUBLIC_PARTNER_PORTAL_URL || 'https://partners.hashforgamers.com').replace(/\/$/, '');
 
-type Partner = {
-  id: string;
-  name: string;
-  status: 'active' | 'suspended';
-  commission_bps: number;
-  payment_mode: 'hash_collects' | 'vendor_direct';
-  created_at: string;
-  legal_name?: string | null;
-  phone?: string | null;
-  city?: string | null;
-  owner_email?: string | null;
-  members: number;
-  bank_added: boolean;
-  bank_verified: boolean;
-  listings_approved: number;
-  listings_pending: number;
-  listings_rejected: number;
-  paid_orders: number;
-  net_captured_paise: number;
-  business_details?: Record<string, string> | null;
-};
-
-async function call<T>(init?: RequestInit): Promise<T> {
-  const res = await fetch('/api/marketplace/partners', { ...init, cache: 'no-store' });
-  const text = await res.text();
-  let data: Record<string, unknown> = {};
-  try { data = text ? JSON.parse(text) : {}; } catch { data = { message: text.slice(0, 300) }; }
-  if (!res.ok && res.status === 401 && (data.code === 'signed_out' || data.code === 'session_expired') && typeof window !== 'undefined') {
-    window.location.href = `/login?next=${encodeURIComponent(window.location.pathname + window.location.hash)}`;
-  }
-  if (!res.ok) throw Object.assign(new Error(String(data.message || data.error || `Request failed (${res.status})`)), { setup: Boolean(data.setup_required) || res.status === 503 });
-  return data as T;
-}
-
 const inr = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
-const fssaiExpired = (day: string) => new Date(`${day}T23:59:59+05:30`) < new Date();
-const modeLabel = (m: Partner['payment_mode']) => (m === 'hash_collects' ? 'Hash collects' : 'Partner direct');
 
 type Tab = 'partners' | 'contracts' | 'team';
 const CONTRACT_WRITERS = ['owner', 'admin', 'operations'];
@@ -63,11 +30,12 @@ export default function MarketplacePartners() {
   const [setupNeeded, setSetupNeeded] = useState(false);
   const [message, setMessage] = useState('');
   const [query, setQuery] = useState('');
-  const [busyId, setBusyId] = useState('');
+  const [openId, setOpenId] = useState('');
+  const closeDrawer = useCallback(() => setOpenId(''), []);
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
-    try { const data = await call<{ partners: Partner[] }>(); setRows(data.partners || []); setSetupNeeded(false); }
+    try { const data = await marketplaceRequest<{ partners: Partner[] }>('partners'); setRows(data.partners || []); setSetupNeeded(false); }
     catch (e) { setError(e instanceof Error ? e.message : 'Unable to load partners.'); setSetupNeeded(Boolean((e as { setup?: boolean }).setup)); }
     finally { setLoading(false); }
   }, []);
@@ -84,16 +52,10 @@ export default function MarketplacePartners() {
     active: rows.filter((r) => r.status === 'active').length,
     pending: rows.reduce((n, r) => n + r.listings_pending, 0),
     bank: rows.filter((r) => r.status === 'active' && !r.bank_verified).length,
+    licence: rows.filter((r) => r.status === 'active' && licenceState(r.business_details?.fssai_expiry)).length,
   }), [rows]);
 
-  const setStatus = async (row: Partner, status: Partner['status']) => {
-    if (status === 'suspended' && !window.confirm(`Suspend ${row.name}? Their listings disappear from the storefront and they cannot use the partner console.`)) return;
-    setBusyId(row.id); setError(''); setMessage('');
-    try { await call({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'set_status', vendor_id: row.id, status }) }); setMessage(`${row.name} is now ${status}.`); await load(); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Unable to update partner.'); }
-    finally { setBusyId(''); }
-  };
-
+  const opened = rows.find((r) => r.id === openId);
 
   return (
     <section className="page-stack">
@@ -127,6 +89,7 @@ export default function MarketplacePartners() {
         <div><span>Active</span><strong>{stats.active}</strong></div>
         <a href="#products" className={stats.pending ? 'stat-link warn' : 'stat-link'}><span>Products awaiting review</span><strong>{stats.pending}</strong></a>
         <div><span>Active without verified bank</span><strong>{stats.bank}</strong></div>
+        <div><span>Food licence ends within 30 days</span><strong>{stats.licence}</strong></div>
       </div>
 
       <section className="e2e-card onboard-note">
@@ -145,24 +108,23 @@ export default function MarketplacePartners() {
         {!loading && !filtered.length && !error ? <div className="empty-state">{rows.length ? 'No partners match.' : 'No partners yet. Partners appear here once their contract is signed.'}</div> : null}
         {filtered.map((row) => (
           <div className="ops-row" key={row.id}>
-            <div><strong>{row.name}</strong><small>{row.owner_email || 'No owner login'}{row.city ? ` · ${row.city}` : ''}</small>{row.business_details?.fssai_expiry ? <small className={fssaiExpired(row.business_details.fssai_expiry) ? 'warn-text' : ''}>FSSAI licence {fssaiExpired(row.business_details.fssai_expiry) ? 'expired' : 'valid until'} {row.business_details.fssai_expiry}</small> : null}</div>
+            <div><strong>{row.name}</strong><small>{row.owner_email || 'No owner login'}{row.city ? ` · ${row.city}` : ''}</small>{row.business_details?.fssai_expiry ? <small className={licenceState(row.business_details.fssai_expiry) ? 'warn-text' : ''}>FSSAI licence {licenceState(row.business_details.fssai_expiry) === 'expired' ? 'expired' : 'valid until'} {row.business_details.fssai_expiry}</small> : null}</div>
             <span className={`status-pill ${row.status === 'active' ? 'good' : 'bad'}`}>{row.status}</span>
-            <span>{(row.commission_bps / 100).toFixed(row.commission_bps % 100 ? 2 : 0)}% · {modeLabel(row.payment_mode)}</span>
+            <span>{percent(row.effective_commission_bps ?? row.commission_bps)} · {modeLabel(row.payment_mode)}</span>
             <span>{row.listings_approved} live{row.listings_pending ? <> · <b className="warn-text">{row.listings_pending} to review</b></> : null}</span>
             <span className={`status-pill ${row.bank_verified ? 'good' : row.bank_added ? 'warn' : 'bad'}`}>{row.bank_verified ? 'Verified' : row.bank_added ? 'Unverified' : 'Missing'}</span>
             <span>{row.paid_orders} orders · {inr(row.net_captured_paise)}</span>
             <div className="inline-actions">
               {canWrite ? <button onClick={() => { setContractFor(row); setTab('contracts'); }} title="Draft a pilot agreement for this partner"><FileSignature size={14} /> Contract</button> : null}
-              {row.status === 'active'
-                ? <button className="danger" disabled={busyId === row.id} onClick={() => void setStatus(row, 'suspended')}>Suspend</button>
-                : <button disabled={busyId === row.id} onClick={() => void setStatus(row, 'active')}>Activate</button>}
+              <button onClick={() => { setMessage(''); setOpenId(row.id); }}>Manage</button>
             </div>
           </div>
         ))}
       </div>
-      <p className="muted-note">Product approvals are in Products. Bank verification, orders and payouts are handled in the partner console as a Hash super admin.</p>
+      <p className="muted-note">Product approvals are in Products. Orders, refunds and payouts are in Marketplace orders.</p>
 
       </> : null}
+      {opened ? <PartnerDrawer key={opened.id} partner={opened} onClose={closeDrawer} onChanged={load} /> : null}
     </section>
   );
 }

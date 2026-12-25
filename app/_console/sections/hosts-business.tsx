@@ -2,18 +2,22 @@
 
 /* The business side of tournament hosting: what hosts paid Hash, complaints about hosts, and the prices. */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { apiRequest } from '../lib';
-import { EmptyState, Notice, Pill, SkeletonRows, errorText, formatDate, relativeTime, useMember } from '../ui';
+import { EmptyState, Notice, Pill, Segmented, SkeletonRows, errorText, formatDate, relativeTime, useMember } from '../ui';
 import { PaymentRows, rupees, type HostPayment } from './hosts-checks';
 
 const json = (body: unknown, method = 'POST') => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 function useData<T>(path: string) {
   const [data, setData] = useState<T | null>(null); const [error, setError] = useState('');
-  const load = useCallback(async () => { try { setData((await apiRequest<{ data: T }>(path)).data); setError(''); } catch (e) { setError(errorText(e, 'Could not load this.')); } }, [path]);
-  useEffect(() => { void load(); }, [load]);
+  const latest = useRef(path); latest.current = path;  // an answer for an older path is dropped
+  const load = useCallback(async () => {
+    try { const next = (await apiRequest<{ data: T }>(path)).data; if (latest.current === path) { setData(next); setError(''); } }
+    catch (e) { if (latest.current === path) setError(errorText(e, 'Could not load this.')); }
+  }, [path]);
+  useEffect(() => { setData(null); void load(); }, [load]);
   return { data, error, load, setError };
 }
 
@@ -40,12 +44,13 @@ export function HostMoney({ onOpen }: { onOpen: (hostId: number) => void }) {
   );
 }
 
-type Dispute = { id: string; topic: string; body: string; proof_url: string | null; status: 'open' | 'escalated'; decision: string | null; appeal: string | null; created_at: string; escalated_at: string | null; team: string; event: string; organizer: string; event_id: string };
+type Dispute = { id: string; topic: string; body: string; proof_url: string | null; status: 'open' | 'escalated' | 'closed'; final_decision?: string | null; closed_at?: string | null; closed_by?: string | null; organizer_id?: number; decision: string | null; appeal: string | null; created_at: string; escalated_at: string | null; team: string; event: string; organizer: string; event_id: string };
 const TOPIC: Record<string, string> = { result: 'Result', cheating: 'Cheating', prize: 'Prize', payment: 'Payment', other: 'Other' };
 
-export function HostComplaints({ onChanged }: { onChanged: () => void }) {
+export function HostComplaints({ onChanged, onHost, onTournament }: { onChanged: () => void; onHost: (id: number) => void; onTournament: (id: string) => void }) {
   const { can } = useMember();
-  const { data, error, load, setError } = useData<Dispute[]>('admin/organizers/disputes');
+  const [answered, setAnswered] = useState(false);
+  const { data, error, load, setError } = useData<Dispute[]>(`admin/organizers/disputes${answered ? '?status=closed' : ''}`);
   const [answer, setAnswer] = useState<Record<string, string>>({}); const [busy, setBusy] = useState(false);
   const send = async (id: string) => {
     setBusy(true); setError('');
@@ -56,14 +61,17 @@ export function HostComplaints({ onChanged }: { onChanged: () => void }) {
     <div className="cx-stack">
       <Notice tone="bad" onClose={() => setError('')}>{error}</Notice>
       <Notice tone="info">The host decides about its tournament. Here you check if the host kept the rules. You can warn, hide a tournament or suspend the host, but you do not change results.</Notice>
-      {!data ? (error ? null : <SkeletonRows />) : !data.length ? <section className="cx-card"><EmptyState title="No complaints">Teams that disagree with how a host behaved appear here.</EmptyState></section> : data.map((d) => (
+      <Segmented label="Complaints to show" value={answered ? 'answered' : 'open'} onChange={(id) => setAnswered(id === 'answered')} options={[{ id: 'open', label: 'To answer' }, { id: 'answered', label: 'Answered' }]} />
+      {!data ? (error ? null : <SkeletonRows />) : !data.length ? <section className="cx-card"><EmptyState title={answered ? 'Nothing answered yet' : 'No complaints'}>{answered ? 'The last 50 answers from Hash appear here.' : 'Teams that disagree with how a host behaved appear here.'}</EmptyState></section> : data.map((d) => (
         <section className="cx-card" key={d.id}>
-          <div className="cx-card-head"><div><h2>{d.team} about {d.organizer}</h2><p className="cx-muted">{d.event}. {TOPIC[d.topic]}, opened {formatDate(d.created_at, true)}</p></div><Pill tone={d.status === 'escalated' ? 'bad' : 'neutral'}>{d.status === 'escalated' ? 'Answer this' : `Host has not decided, ${relativeTime(d.created_at)}`}</Pill></div>
+          <div className="cx-card-head"><div><h2>{d.team} about {d.organizer}</h2><p className="cx-muted">{d.event}. {TOPIC[d.topic]}, opened {formatDate(d.created_at, true)}</p></div><Pill tone={d.status === 'escalated' ? 'bad' : d.status === 'closed' ? 'good' : 'neutral'}>{d.status === 'escalated' ? 'Answer this' : d.status === 'closed' ? 'Answered' : `Host has not decided, ${relativeTime(d.created_at)}`}</Pill></div>
           <dl className="cx-kv">
             <div><dt>Team</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{d.body}{d.proof_url && /^https:\/\//.test(d.proof_url) ? <> <a href={d.proof_url} target="_blank" rel="noopener noreferrer nofollow">Proof</a></> : null}</dd></div>
             {d.decision ? <div><dt>Host decided</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{d.decision}</dd></div> : null}
             {d.appeal ? <div><dt>Complaint</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{d.appeal}</dd></div> : null}
+            {d.final_decision ? <div><dt>Hash answered</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{d.final_decision}<br /><small className="cx-muted">{d.closed_by ? `${d.closed_by}, ` : ''}{formatDate(d.closed_at, true)}</small></dd></div> : null}
           </dl>
+          <div className="cx-form-actions"><button className="cx-button small ghost" onClick={() => onTournament(d.event_id)}>Open tournament</button>{d.organizer_id ? <button className="cx-button small ghost" onClick={() => onHost(d.organizer_id!)}>Open host</button> : null}</div>
           {d.status === 'escalated' && can('cafes.write') ? <>
             <label className="cx-field">Answer from Hash. The team gets it by email and the host sees it.<textarea rows={3} maxLength={1500} value={answer[d.id] || ''} onChange={(e) => setAnswer({ ...answer, [d.id]: e.target.value })} /></label>
             <div className="cx-form-actions"><button className="cx-button primary" disabled={busy || (answer[d.id] || '').trim().length < 5} onClick={() => void send(d.id)}>Send answer and close</button></div>
