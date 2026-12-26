@@ -127,7 +127,7 @@ export default function ProductsPage() {
           <div className="ops-row clickable" key={p.product_id} onClick={() => setOpen(p)}>
             <div className="product-cell">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {p.thumbnail || p.gallery[0] ? <img src={p.thumbnail || p.gallery[0]} alt="" /> : <span className="thumb-empty" />}
+              {p.thumbnail || p.gallery[0] ? <img loading="lazy" decoding="async" src={p.thumbnail || p.gallery[0]} alt="" /> : <span className="thumb-empty" />}
               <div><strong>{p.title}</strong><small>{p.categories.join(', ') || 'No category'}{p.variants.length > 1 ? ` · ${p.variants.length} variants` : ''}</small></div>
             </div>
             <span>{p.vendor_name}</span>
@@ -281,7 +281,7 @@ function ReviewDrawer({ product: p, canReview, onClose, onReviewed }: { product:
         <section className="contract-section">
           <h3>Photos</h3>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {images.length ? <div className="review-gallery">{images.map((src) => <a key={src} href={src} target="_blank" rel="noreferrer"><img src={src} alt="" /></a>)}</div> : <p className="muted-note">No photos.</p>}
+          {images.length ? <div className="review-gallery">{images.map((src) => <a key={src} href={src} target="_blank" rel="noreferrer"><img loading="lazy" decoding="async" src={src} alt="" /></a>)}</div> : <p className="muted-note">No photos.</p>}
         </section>
 
         <section className="contract-section">
