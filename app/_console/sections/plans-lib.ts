@@ -41,7 +41,7 @@ export function newPlan(plans: PlanModel[]): PlanModel {
   const last = Math.max(0, ...groupPlans(plans).sale.map(orderOf));
   return {
     code: '', name: '', enabled: false, legacy: false, popular: false, shared_stations: true, tagline: '',
-    pc_limit: 0, monthly: 0, quarterly: 0, yearly: 0, extra_pc_monthly: 0,
+    pc_limit: 0, monthly: 0, quarterly: 0, yearly: 0, extra_pc_monthly: 0, whatsapp_messages: 0,
     features: [], entitlements: ['kiosk', 'pricing'], sort_order: Math.min(1000, last + 10),
   };
 }
@@ -57,6 +57,8 @@ export function planProblem(plan: PlanModel) {
   // The dashboard charges exactly what is stored, so an empty period price would be a free subscription.
   if (plan.enabled && plan.monthly > 0 && !plan.quarterly) return 'Set the 3 month price. Left empty, cafes would get 3 months free.';
   if (plan.enabled && plan.monthly > 0 && !plan.yearly) return 'Set the yearly price. Left empty, cafes would get a year free.';
+  const messages = plan.whatsapp_messages ?? 0;
+  if (!Number.isInteger(messages) || messages < 0 || messages > 100000) return 'WhatsApp messages must be a whole number up to 100,000.';
   const order = plan.sort_order ?? 0;
   if (!Number.isInteger(order) || order < 0 || order > 1000) return 'The position must be a whole number from 0 to 1000.';
   if (plan.features.length > 50 || plan.features.some((line) => line.length > 200)) return 'Use up to 50 description lines of 200 characters each.';

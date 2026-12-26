@@ -40,6 +40,8 @@ test('prices the dashboard service refuses are caught first', () => {
   assert.match(lib.planProblem(plan({ quarterly: 3001 })), /3 month/);
   assert.match(lib.planProblem(plan({ pc_limit: 2.5 })), /whole number/);
   assert.match(lib.planProblem(plan({ name: ' ' })), /name/);
+  assert.equal(lib.planProblem(plan({ quarterly: 3000, yearly: 12000, whatsapp_messages: 300 })), '');
+  for (const bad of [-1, 1.5, 100001]) assert.match(lib.planProblem(plan({ quarterly: 3000, yearly: 12000, whatsapp_messages: bad })), /WhatsApp messages/);
 });
 test('a paid plan cafes can buy needs every period price, a hidden draft does not', () => {
   assert.match(lib.planProblem(plan({ yearly: 9000 })), /3 months free/);
