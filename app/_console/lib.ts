@@ -147,6 +147,8 @@ export type PlanModel = {
   /** The limit covers PCs and console TVs together. Older plans count PCs only. */
   shared_stations?: boolean;
   sort_order?: number;
+  /** Added to the cafe's WhatsApp balance every paid month. */
+  whatsapp_messages?: number;
 };
 
 export type Collaborator = {
@@ -270,6 +272,7 @@ export function normalizePlanModel(plan: PlanModel): PlanModel {
     features: Array.isArray(plan.features) ? plan.features : (plan.plan_features || []),
     entitlements: plan.entitlements ?? ['kiosk','pricing','cafe_wallet','passes','food','analytics','tournaments','staff'],
     extra_pc_monthly: plan.extra_pc_monthly ?? 0,
+    whatsapp_messages: plan.whatsapp_messages ?? 0,
   };
 }
 

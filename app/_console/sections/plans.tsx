@@ -74,6 +74,7 @@ function PlanCard({ plan, editable, onOpen }: { plan: PlanModel; editable: boole
         <div><dt>Yearly</dt><dd>{formatMoney(plan.yearly)}</dd></div>
         <div><dt>Includes</dt><dd>{limitText(plan)}</dd></div>
         <div><dt>Each extra</dt><dd>{plan.extra_pc_monthly ? `${formatMoney(plan.extra_pc_monthly)} / month` : '—'}</dd></div>
+        <div><dt>WhatsApp</dt><dd>{plan.whatsapp_messages ? `${plan.whatsapp_messages.toLocaleString('en-IN')} messages / month` : '—'}</dd></div>
       </dl>
       <ul aria-label="Dashboard features">
         {PLAN_FEATURES.map((key) => {
@@ -142,7 +143,7 @@ function PlanEditor({ plan, isNew, plans, editable, onClose, onDone }: {
     } catch (e) { setError(errorText(e, 'Could not delete the plan.')); setBusy(false); setAsking(null); }
   }
 
-  const number = (key: 'pc_limit' | 'monthly' | 'quarterly' | 'yearly' | 'extra_pc_monthly' | 'sort_order', label: string, hint?: string) => (
+  const number = (key: 'pc_limit' | 'monthly' | 'quarterly' | 'yearly' | 'extra_pc_monthly' | 'sort_order' | 'whatsapp_messages', label: string, hint?: string) => (
     <label className="cx-field">{label}
       <input type="number" min="0" inputMode="decimal" placeholder="0" value={draft[key] || ''} onChange={(e) => set({ [key]: Number(e.target.value || 0) })} />
       {hint ? <small>{hint}</small> : null}
@@ -184,6 +185,11 @@ function PlanEditor({ plan, isNew, plans, editable, onClose, onDone }: {
             {number('pc_limit', draft.shared_stations ? 'Stations included' : 'PCs included', draft.shared_stations ? 'PCs and console TVs together' : 'Console TVs are not counted')}
             {number('extra_pc_monthly', draft.shared_stations ? 'Each extra station, ₹ / month' : 'Each extra PC, ₹ / month')}
           </div>
+        </section>
+
+        <section className="cx-card">
+          <h2>WhatsApp messages</h2>
+          {number('whatsapp_messages', 'Messages included every month', 'Added to the cafe’s balance each paid month, also on 3 month and yearly billing. Unused messages carry over. Cafes already on this plan get a higher number from their next renewal.')}
         </section>
 
         <section className="cx-card">
