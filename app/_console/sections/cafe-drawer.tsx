@@ -7,6 +7,7 @@ import CafeBookings from './cafe-bookings';
 import CafeDataReset from './cafe-data-reset';
 import CafeDevices from './cafe-devices';
 import NextCharge from './next-charge';
+import WhatsAppCreditsCard from './whatsapp-credits';
 import { DocumentPreview, documentFileUrl, latestDocuments } from './verification';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -261,6 +262,8 @@ export default function VendorDetailModal({ vendor: row, onClose, onChanged, nav
           </section> : null}
 
           {activeTab === 'plan' ? <NextCharge vendorId={vendor.vendor_id} cafeName={name} plans={plans} canChange={can('money.write')} refreshKey={detail} onChanged={() => { void load(); onChanged(); }} /> : null}
+
+          {activeTab === 'plan' ? <WhatsAppCreditsCard vendorId={vendor.vendor_id} cafeName={name} canChange={can('money.write')} /> : null}
 
           {activeTab === 'plan' ? <section className="e2e-card">
             <h3>Subscription</h3>

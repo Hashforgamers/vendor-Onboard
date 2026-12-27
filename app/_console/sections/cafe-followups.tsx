@@ -249,6 +249,7 @@ export function describeChange(action: string) {
     [/\/credentials\/reset-password$/, 'Reset the cafe password'],
     [/\/subscriptions\/change$/, 'Changed the plan'],
     [/\/subscriptions\/provision-default$/, 'Restored the default plan'],
+    [/\/whatsapp-credits$/, 'Added WhatsApp credits'],
     [/\/team-access/, 'Changed cafe staff'],
     [/\/notifications\/deactivation$/, 'Sent a deactivation notice'],
     [/\/notifications\/promotion/, 'Sent a promotion'],

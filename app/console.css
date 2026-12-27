@@ -1169,7 +1169,7 @@ button.cx-funnel-stage:hover { border-color: var(--cx-border-strong); background
 }
 
 /* Cafe drawer > Plan > next charge */
-.next-charge h3, .sales-discount h3 { display: flex; align-items: center; gap: 8px; }
+.next-charge h3, .sales-discount h3, .whatsapp-credits h3 { display: flex; align-items: center; gap: 8px; }
 .next-charge-date { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 4px; }
 .next-charge-date strong { font-size: 20px; }
 .next-charge-pending, .next-charge-edit { display: grid; gap: 8px; padding: 12px; margin: 10px 0; border: 1px solid var(--line, rgba(127,127,127,.2)); border-radius: 10px; }
