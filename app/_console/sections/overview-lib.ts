@@ -4,7 +4,7 @@ import type { SectionId } from '../shell';
 
 export type HostWork = { counts: { submitted: number }; prizes_overdue: number; to_do?: { disputes: number; refunds: number } };
 export type RefundWork = { counts: { hash: { count: number; amount: number } } };
-export type MarketWork = { products_to_review: number; banks_to_verify: number; licences_expiring: number; orders: { cancellation: number; refund_due: number; on_hold: number }; payouts_ready: { count: number; amount_minor: number } };
+export type MarketWork = { products_to_review: number; banks_to_verify: number; licences_to_review?: number; licences_expiring: number; orders: { cancellation: number; refund_due: number; on_hold: number }; payouts_ready: { count: number; amount_minor: number } };
 export type Waiting = { label: string; count: number; page: SectionId; tab?: string; urgent?: boolean; amount?: string };
 
 const rupees = (value: number) => `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
@@ -24,6 +24,7 @@ export function waitingForHash(hosts: HostWork | null, refunds: RefundWork | nul
     { label: 'Partner payouts to send', count: market.payouts_ready.count, amount: rupees(market.payouts_ready.amount_minor / 100), page: 'marketplace-reports', tab: 'payouts-ready' },
     { label: 'Products to review', count: market.products_to_review, page: 'products' },
     { label: 'Partner bank accounts to check', count: market.banks_to_verify, page: 'partners' },
+    { label: 'Food licences to review', count: market.licences_to_review || 0, page: 'partners' },
     { label: 'Food licences ending soon', count: market.licences_expiring, page: 'partners' });
   return list.filter((item) => item.count > 0);
 }

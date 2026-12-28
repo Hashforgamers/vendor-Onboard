@@ -111,7 +111,7 @@ export default function MarketplacePartners() {
             <div><strong>{row.name}</strong><small>{row.owner_email || 'No owner login'}{row.city ? ` · ${row.city}` : ''}</small>{row.business_details?.fssai_expiry ? <small className={licenceState(row.business_details.fssai_expiry) ? 'warn-text' : ''}>FSSAI licence {licenceState(row.business_details.fssai_expiry) === 'expired' ? 'expired' : 'valid until'} {row.business_details.fssai_expiry}</small> : null}</div>
             <span className={`status-pill ${row.status === 'active' ? 'good' : 'bad'}`}>{row.status}</span>
             <span>{percent(row.effective_commission_bps ?? row.commission_bps)} · {modeLabel(row.payment_mode)}</span>
-            <span>{row.listings_approved} live{row.listings_pending ? <> · <b className="warn-text">{row.listings_pending} to review</b></> : null}</span>
+            <span>{row.licence?.status === 'pending' ? <><b className="warn-text">Food licence to review</b> · </> : null}{row.listings_approved} live{row.listings_pending ? <> · <b className="warn-text">{row.listings_pending} to review</b></> : null}</span>
             <span className={`status-pill ${row.bank_verified ? 'good' : row.bank_added ? 'warn' : 'bad'}`}>{row.bank_verified ? 'Verified' : row.bank_added ? 'Unverified' : 'Missing'}</span>
             <span>{row.paid_orders} orders · {inr(row.net_captured_paise)}</span>
             <div className="inline-actions">
