@@ -1,13 +1,18 @@
 /** Marketplace orders: types, wording and which step comes next. The marketplace backend checks every rule again. */
 
 export type Stage = 'cancellation' | 'refund_due' | 'on_hold' | 'to_ship' | 'in_transit' | 'completed' | 'canceled' | 'unpaid';
+/** The steps inside "To ship", named as partners see them. */
+export type Step = 'new' | 'preparing' | 'ready';
+export type OrderItem = { title: string; thumbnail: string | null; quantity: number };
+export type StepTotal = { count: number; inr_paise: number };
+export type Pipeline = Record<Step | 'in_transit' | 'completed', StepTotal>;
 export type OrderRow = {
   order_id: string; display_id: number | null; vendor_id: string; vendor_name: string; currency_code: string;
   total_paise: number; captured_paise: number; refunded_paise: number; placed_at: string; hold_reason: string | null;
   sales_channel: 'b2b' | 'b2c'; customer_email: string | null; customer_name: string | null; customer_phone: string | null; city: string | null;
-  tracking_number: string | null; stage: Stage;
+  tracking_number: string | null; stage: Stage; step?: Step | null; items?: OrderItem[];
 };
-export type OrderList = { orders: OrderRow[]; stages: Record<Stage, number>; count: number; limit: number; offset: number };
+export type OrderList = { orders: OrderRow[]; stages: Record<Stage, number>; steps?: Pipeline; count: number; limit: number; offset: number };
 export type Cancellation = {
   status: 'requested' | 'submitting' | 'review' | 'courier_requested' | 'not_booked' | 'closed'; reason: string; source: string; requested_at: string;
   completion?: { status: string; error: string | null } | null; manual_refund?: { reference: string; amount_minor: number; recorded_at: string } | null;
@@ -35,7 +40,16 @@ export const STAGES: Array<{ id: Stage; label: string; tone: string }> = [
   { id: 'to_ship', label: 'To ship', tone: 'accent' }, { id: 'in_transit', label: 'On the way', tone: 'accent' }, { id: 'completed', label: 'Completed', tone: 'good' },
   { id: 'canceled', label: 'Canceled', tone: 'neutral' }, { id: 'unpaid', label: 'Not paid', tone: 'neutral' },
 ];
-export const stageOf = (id: Stage) => STAGES.find((s) => s.id === id) || { id, label: id, tone: 'neutral' };
+export const PIPELINE: Array<{ id: keyof Pipeline; label: string }> = [
+  { id: 'new', label: 'New' }, { id: 'preparing', label: 'Preparing' }, { id: 'ready', label: 'Ready to ship' }, { id: 'in_transit', label: 'On the way' }, { id: 'completed', label: 'Completed' },
+];
+export const stageOf = (id: Stage, step?: Step | null) => (step && PIPELINE.find((s) => s.id === step) ? { id, label: PIPELINE.find((s) => s.id === step)!.label, tone: 'accent' } : STAGES.find((s) => s.id === id) || { id, label: id, tone: 'neutral' });
+
+/** "Titan Pro gaming chair × 2 and 1 more" */
+export function itemSummary(items?: OrderItem[]) {
+  if (!items?.length) return '';
+  return `${items[0].title} × ${items[0].quantity}${items.length > 1 ? ` and ${items.length - 1} more` : ''}`;
+}
 
 const STATUS: Record<string, string> = {
   placed: 'Order placed', payment_confirmed: 'Payment confirmed', accepted: 'Accepted', preparing: 'Preparing', ready_to_ship: 'Ready to ship', shipped: 'Shipped', out_for_delivery: 'Out for delivery',

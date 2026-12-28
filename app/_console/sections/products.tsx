@@ -1,9 +1,9 @@
 'use client';
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Copy, ExternalLink, RefreshCcw, Search, Send, XCircle } from 'lucide-react';
-import { Drawer, useMember } from '../ui';
-import { PARTNER_CONSOLE_URL } from '../marketplace-partners';
+import { CheckCircle2, Copy, RefreshCcw, Send, XCircle } from 'lucide-react';
+import { Drawer, EmptyState, Notice, PageHeader, Pill, SearchField, Segmented, SkeletonRows, useMember } from '../ui';
+import { Thumb } from './marketplace-orders';
 
 // Marketplace product review queue. Partners add products on partners.hashforgamers.com; every new or edited
 // product waits here until a Hash approver approves it (goes live) or rejects it with a note for the partner.
@@ -23,7 +23,7 @@ type AskResult = { url: string; products: number; emailed: boolean; to: string[]
 type Filter = Approval | 'all' | 'missing_min';
 const MAX_MIN_QTY = 1000;
 
-const LABEL: Record<Approval, string> = { pending: 'Pending review', approved: 'Live', rejected: 'Rejected' };
+const LABEL: Record<Approval, string> = { pending: 'To review', approved: 'Live', rejected: 'Rejected' };
 const TONE: Record<Approval, string> = { pending: 'warn', approved: 'good', rejected: 'bad' };
 
 const post = <T,>(body: unknown) => call<T>({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -65,7 +65,6 @@ export default function ProductsPage() {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  const pendingCount = useMemo(() => rows.filter((r) => r.approval === 'pending').length, [rows]);
   const missingCount = useMemo(() => rows.filter((r) => r.min_qty_missing).length, [rows]);
   const partners = useMemo(() => [...new Map(rows.map((r) => [r.vendor_id, r.vendor_name])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [rows]);
   const shown = useMemo(() => {
@@ -87,62 +86,37 @@ export default function ProductsPage() {
     setRows((list) => list.map((r) => (r.product_id in saved ? { ...r, min_order_qty: saved[r.product_id], min_qty_missing: false } : r)));
 
   return (
-    <section className="page-stack">
-      <div className="hero-row compact-hero">
-        <div>
-          <h1>Products</h1>
-          <p>Marketplace products from partners. New and edited products wait here for approval before they go live.</p>
-        </div>
-        <div className="inline-actions">
-          <button onClick={() => void load()} disabled={loading}><RefreshCcw size={15} /> Refresh</button>
-          <a className="partner-console-link" href={PARTNER_CONSOLE_URL} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Partner console</a>
-        </div>
-      </div>
-
-      {message ? <div className="action-notice good">{message}</div> : null}
-      {error ? <div className="action-notice bad">{error}</div> : null}
-      {!canReview ? <div className="action-notice">Your role can view products. Approving or rejecting products needs an Operations, Admin or Owner account.</div> : null}
-
-      <div className="contracts-toolbar">
-        <div className="segmented-filter">
-          {(['pending', 'approved', 'rejected', 'missing_min', 'all'] as Filter[]).map((f) => (
-            <button key={f} className={filter === f ? 'active' : ''} onClick={() => setFilter(f)}>
-              {f === 'all' ? 'All' : f === 'missing_min' ? 'Min order missing' : LABEL[f]}{f === 'missing_min' && missingCount ? <span className="count-badge">{missingCount}</span> : null}{f === 'pending' && pendingCount ? <span className="count-badge">{pendingCount}</span> : null}
-            </button>
-          ))}
-        </div>
-        <div className="form-grid-compact products-filters">
-          <label><span><Search size={13} /> Search</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Product, partner, category or SKU" /></label>
-          <label>Partner<select value={partner} onChange={(e) => setPartner(e.target.value)}><option value="">All partners</option>{partners.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
-        </div>
+    <div className="cx-stack">
+      <PageHeader title="Products" actions={<button className="cx-button ghost" onClick={() => void load()} disabled={loading}><RefreshCcw size={15} className={loading ? 'spin' : ''} /> Refresh</button>} />
+      <Notice tone="good" onClose={() => setMessage('')}>{message}</Notice>
+      <Notice tone="bad" onClose={() => setError('')}>{error}</Notice>
+      <Segmented label="Product status" value={filter} onChange={setFilter} options={(['pending', 'approved', 'rejected', 'missing_min', 'all'] as Filter[]).map((f) => ({ id: f, label: f === 'all' ? 'All' : f === 'missing_min' ? 'Min order missing' : LABEL[f], count: rows.length ? (f === 'all' ? rows.length : f === 'missing_min' ? missingCount : rows.filter((r) => r.approval === f).length) : undefined }))} />
+      <div className="cx-toolbar">
+        <SearchField value={query} onChange={setQuery} placeholder="Product, partner, category or SKU" />
+        <div className="cx-toolbar-right"><select className="cx-select" aria-label="Partner" value={partner} onChange={(e) => setPartner(e.target.value)}><option value="">All partners</option>{partners.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></div>
       </div>
 
       {filter === 'missing_min' && canReview && shown.length ? <MissingMinimums products={shown} requests={requests} onSaved={minSaved} onAsked={load} /> : null}
 
-      <div className="ops-table review-products-table">
-        <div className="ops-head"><span>Product</span><span>Partner</span><span>Price</span><span>Stock</span><span title="Smallest quantity a gaming cafe can buy (B2B)">Cafe min order</span><span>Status</span><span>Updated</span><span /></div>
-        {loading && !rows.length ? <div className="empty-state">Loading products…</div> : null}
-        {!loading && !shown.length && !error ? <div className="empty-state">{filter === 'pending' ? 'Nothing waiting for review.' : filter === 'missing_min' ? 'Every product sold to cafes has a minimum order quantity.' : 'No products here.'}</div> : null}
+      <section className="cx-card flush"><div className="cx-table" aria-busy={loading}>
+        <div className="cx-tr head cols-mk-product"><span>Product</span><span>Status</span><span>Price</span><span>Stock</span><span title="Smallest quantity a gaming cafe can buy">Cafe min order</span><span>Updated</span><span /></div>
+        {loading && !rows.length ? <SkeletonRows rows={5} columns={6} /> : null}
+        {!loading && !shown.length && !error ? <EmptyState title={filter === 'pending' && !query && !partner ? 'All caught up' : 'No products here'}>{filter === 'pending' ? 'New and edited products wait here before they go live.' : filter === 'missing_min' ? 'Every product sold to cafes has a minimum order quantity.' : 'Try another filter or search.'}</EmptyState> : null}
         {shown.map((p) => (
-          <div className="ops-row clickable" key={p.product_id} onClick={() => setOpen(p)}>
-            <div className="product-cell">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {p.thumbnail || p.gallery[0] ? <img loading="lazy" decoding="async" src={p.thumbnail || p.gallery[0]} alt="" /> : <span className="thumb-empty" />}
-              <div><strong>{p.title}</strong><small>{p.categories.join(', ') || 'No category'}{p.variants.length > 1 ? ` · ${p.variants.length} variants` : ''}</small></div>
-            </div>
-            <span>{p.vendor_name}</span>
+          <div className="cx-tr keep-last cols-mk-product" key={p.product_id} onClick={() => setOpen(p)}>
+            <span className="cx-cell-main with-avatar"><Thumb src={p.thumbnail || p.gallery[0]} /><span><strong>{p.title}</strong><small>{p.vendor_name}, {p.categories.join(', ') || 'no category'}{p.variants.length > 1 ? `, ${p.variants.length} variants` : ''}</small></span></span>
+            <span><Pill tone={TONE[p.approval]}>{LABEL[p.approval]}</Pill></span>
             <span>{rupees(p.price_inr)}</span>
-            <span>{p.stock}</span>
+            <span className={p.stock <= 0 ? 'mk-warn' : ''}>{p.stock <= 0 ? 'None left' : p.stock}</span>
             <MinQtyCell product={p} canEdit={canReview} onSaved={minSaved} />
-            <span className={`status-pill ${TONE[p.approval]}`}>{LABEL[p.approval]}</span>
             <span>{when(p.updated_at)}</span>
-            <span><button className="row-link" onClick={(e) => { e.stopPropagation(); setOpen(p); }}>{p.approval === 'pending' && canReview ? 'Review' : 'View'}</button></span>
+            <span className="cx-row-actions"><button className={`cx-button small ${p.approval === 'pending' && canReview ? 'primary' : ''}`} onClick={(e) => { e.stopPropagation(); setOpen(p); }}>{p.approval === 'pending' && canReview ? 'Review' : 'View'}</button></span>
           </div>
         ))}
-      </div>
+      </div></section>
 
       {open ? <ReviewDrawer product={open} canReview={canReview} onClose={() => setOpen(null)} onReviewed={reviewed} /> : null}
-    </section>
+    </div>
   );
 }
 
@@ -218,7 +192,7 @@ function MissingMinimums({ products, requests, onSaved, onAsked }: { products: P
       <div className="min-qty-head">
         <div><strong>Fill in the missing minimums</strong><p>This is the smallest quantity a gaming cafe can buy. Type it in the Cafe min order column below, or ask the partner. They get a link that shows only these products, with no sign-in.</p></div>
         <div className="inline-actions">
-          {groups.length > 1 ? <button className="action-button primary compact" disabled={!!busy} onClick={() => void ask(groups.map((g) => g.id))}><Send size={14} /> {busy === 'all' ? 'Sending…' : `Ask all ${groups.length} partners`}</button> : null}
+          {groups.length > 1 ? <button className="cx-button primary small" disabled={!!busy} onClick={() => void ask(groups.map((g) => g.id))}><Send size={14} /> {busy === 'all' ? 'Sending…' : `Ask all ${groups.length} partners`}</button> : null}
           <button disabled={!!busy} onClick={() => void noMinimum()}>{busy === 'ones' ? 'Saving…' : 'Mark all as no minimum'}</button>
         </div>
       </div>
@@ -271,8 +245,8 @@ function ReviewDrawer({ product: p, canReview, onClose, onReviewed }: { product:
             <h3>{p.approval === 'pending' ? 'Review this product' : 'Change the decision'}</h3>
             <label className="review-note">Note to partner{p.approval !== 'approved' ? ' (required to reject)' : ''}<textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Add a clear front photo and the warranty period" /></label>
             <div className="inline-actions">
-              {p.approval !== 'approved' ? <button className="action-button primary compact" disabled={!!busy} onClick={() => void review('approved')}><CheckCircle2 size={15} /> {busy === 'approved' ? 'Approving…' : 'Approve & publish'}</button> : null}
-              {p.approval !== 'rejected' ? <button className="danger" disabled={!!busy} onClick={() => void review('rejected')}><XCircle size={15} /> {busy === 'rejected' ? 'Rejecting…' : p.approval === 'approved' ? 'Unlist (reject)' : 'Reject'}</button> : null}
+              {p.approval !== 'approved' ? <button className="cx-button primary small" disabled={!!busy} onClick={() => void review('approved')}><CheckCircle2 size={15} /> {busy === 'approved' ? 'Approving…' : 'Approve & publish'}</button> : null}
+              {p.approval !== 'rejected' ? <button className="cx-button danger small" disabled={!!busy} onClick={() => void review('rejected')}><XCircle size={15} /> {busy === 'rejected' ? 'Rejecting…' : p.approval === 'approved' ? 'Unlist (reject)' : 'Reject'}</button> : null}
             </div>
           </section>
         ) : <p className="muted-note">Only owners, admins and operations can approve products.</p>}

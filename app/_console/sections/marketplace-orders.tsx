@@ -5,19 +5,21 @@
    Hash sends refunds and payouts by hand; this page records them and moves no money. */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ExternalLink, RefreshCcw } from 'lucide-react';
+import { ExternalLink, Package, RefreshCcw } from 'lucide-react';
 import { marketplacePost, marketplaceRequest, type Partner } from '../marketplace-api';
 import type { SectionProps } from '../shell';
 import { Drawer, EmptyState, Notice, PageHeader, Pager, Pill, SearchField, Segmented, SkeletonRows, errorText, formatDate, useDebounced, useMember } from '../ui';
 import { money } from './marketplace-reports-lib';
-import { STAGES, cancelStep, deliveryChoices, needsCourier, payoutState, refundDue, stageOf, statusLabel, type OrderDetail, type OrderList, type Settlement, type Stage } from './marketplace-orders-lib';
+import { PIPELINE, STAGES, itemSummary, cancelStep, deliveryChoices, needsCourier, payoutState, refundDue, stageOf, statusLabel, type OrderDetail, type OrderList, type Settlement, type Stage, type Step } from './marketplace-orders-lib';
 
 const PER_PAGE = 25;
 const safeUrl = (url: string | null) => (url && /^https:\/\//.test(url) ? url : null);
-const isStage = (value?: string | null): value is Stage => STAGES.some((s) => s.id === value);
+const STEPS = PIPELINE.filter((s): s is { id: Step; label: string } => ['new', 'preparing', 'ready'].includes(s.id));
+type Filter = Stage | Step;
+const isFilter = (value?: string | null): value is Filter => [...STAGES, ...STEPS].some((s) => s.id === value);
 
 export default function MarketplaceOrders({ tab }: SectionProps) {
-  const [stage, setStage] = useState<Stage | 'all'>(isStage(tab) ? tab : 'all');
+  const [stage, setStage] = useState<Filter | 'all'>(isFilter(tab) ? tab : 'all');
   const [vendor, setVendor] = useState('');
   const [search, setSearch] = useState(''); const query = useDebounced(search.trim());
   const [page, setPage] = useState(1);
@@ -44,11 +46,13 @@ export default function MarketplaceOrders({ tab }: SectionProps) {
   const refresh = useCallback(() => { void load(); }, [load]);
 
   const all = data ? Object.values(data.stages).reduce((n, c) => n + c, 0) : undefined;
+  // Partners see "To ship" as three steps. An older backend does not count them, so it keeps the one filter.
+  const filters: Array<{ id: Filter; label: string; count?: number }> = STAGES.flatMap<{ id: Filter; label: string; count?: number }>((s) => (s.id === 'to_ship' && data?.steps ? STEPS.map((step) => ({ ...step, count: data.steps?.[step.id].count })) : [{ id: s.id, label: s.label, count: data?.stages[s.id] }]));
   return (
     <div className="cx-stack">
       <PageHeader title="Marketplace orders" actions={<button className="cx-button ghost" disabled={loading} onClick={() => void load()}><RefreshCcw size={15} className={loading ? 'spin' : ''} /> Refresh</button>} />
       <Notice tone="bad" onClose={() => setError('')}>{error}</Notice>
-      <Segmented label="Order stage" value={stage} onChange={(id) => { setStage(id); setPage(1); }} options={[{ id: 'all' as const, label: 'All', count: all }, ...STAGES.map((s) => ({ id: s.id, label: s.label, count: data?.stages[s.id] }))]} />
+      <Segmented label="Order stage" value={stage} onChange={(id) => { setStage(id); setPage(1); }} options={[{ id: 'all' as const, label: 'All', count: all }, ...filters]} />
       <div className="cx-toolbar">
         <SearchField value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Order number, customer, phone or tracking number" />
         <div className="cx-toolbar-right"><select className="cx-select" aria-label="Partner" value={vendor} onChange={(e) => { setVendor(e.target.value); setPage(1); }}><option value="">All partners</option>{partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
@@ -58,8 +62,8 @@ export default function MarketplaceOrders({ tab }: SectionProps) {
           <div className="cx-tr head cols-mo"><span>Order</span><span>Stage</span><span>Customer</span><span>Total</span><span>Placed</span></div>
           {!data ? (error ? null : <SkeletonRows rows={6} columns={5} />) : data.orders.map((o) => (
             <button type="button" className="cx-tr cols-mo" key={o.order_id} onClick={() => setOpen(o.order_id)}>
-              <span className="cx-cell-main"><strong>#{o.display_id ?? o.order_id}</strong><small>{o.vendor_name} · {o.sales_channel.toUpperCase()}</small></span>
-              <span className="cx-cell-main"><span><Pill tone={stageOf(o.stage).tone}>{stageOf(o.stage).label}</Pill></span>{o.stage === 'on_hold' && o.hold_reason ? <small title={o.hold_reason}>{o.hold_reason}</small> : null}</span>
+              <span className="cx-cell-main with-avatar"><Thumb src={o.items?.[0]?.thumbnail} /><span><strong>#{o.display_id ?? o.order_id}{o.items?.length ? <em>{itemSummary(o.items)}</em> : null}</strong><small>{o.vendor_name}, {o.sales_channel === 'b2b' ? 'gaming cafe' : 'app customer'}</small></span></span>
+              <span className="cx-cell-main"><span><Pill tone={stageOf(o.stage).tone}>{stageOf(o.stage, o.step).label}</Pill></span>{o.stage === 'on_hold' && o.hold_reason ? <small title={o.hold_reason}>{o.hold_reason}</small> : null}</span>
               <span className="cx-cell-main"><strong>{o.customer_name || o.customer_email || 'No name'}</strong><small>{[o.customer_phone, o.city].filter(Boolean).join(' · ')}</small></span>
               <span className="cx-cell-main"><strong>{money(o.total_paise, o.currency_code)}</strong>{o.refunded_paise ? <small>Refunded {money(o.refunded_paise, o.currency_code)}</small> : null}</span>
               <span>{formatDate(o.placed_at, true)}</span>
@@ -71,6 +75,12 @@ export default function MarketplaceOrders({ tab }: SectionProps) {
       {open ? <OrderDrawer key={open} orderId={open} onClose={close} onChanged={refresh} /> : null}
     </div>
   );
+}
+
+/** Product picture in a list row; a quiet square when there is none. */
+export function Thumb({ src }: { src?: string | null }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return src ? <img className="mk-thumb" src={src} alt="" loading="lazy" decoding="async" /> : <span className="mk-thumb" aria-hidden="true"><Package size={16} /></span>;
 }
 
 type Run = (body: Record<string, unknown>, done: string) => Promise<boolean>;
