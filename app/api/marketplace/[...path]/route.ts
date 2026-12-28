@@ -4,15 +4,15 @@ import { SESSION_COOKIE, memberForSession } from "../../../lib/backend";
 export const dynamic = "force-dynamic";
 
 // Server-side bridge to the marketplace (Medusa) backend that powers partners.hashforgamers.com.
-// Paths: partners, orders, contracts, contracts/<id>/document, partners/<id>/licence (the FSSAI licence PDF), team, products (review queue), reports, shipping-quote (price check). The internal key never reaches the browser.
+// Paths: partners, orders, contracts, contracts/<id>/document, partners/<id>/licence (the FSSAI licence PDF), team, products (review queue), reports, shipping-quote (price check), categories, reviews, promotions, shipping. The internal key never reaches the browser.
 const SETUP = "Setup needed: set MEDUSA_BACKEND_URL and MEDUSA_INTERNAL_API_KEY in this deployment, then redeploy.";
 // The roles that hold cafes.write and money.write in hfg-onboard (services/admin_auth.py).
 const WRITERS = ["owner", "admin", "operations"];
 const MONEY = ["owner", "admin", "finance"];
-const MONEY_ACTIONS = ["record_manual_refund", "review_adjustment", "record_payout", "payout_failed", "set_terms", "view_bank", "verify_bank"];
+const MONEY_ACTIONS = ["record_manual_refund", "review_adjustment", "record_payout", "payout_failed", "set_terms", "view_bank", "verify_bank", "invoice", "wallet_snapshot"];
 
 function target(path: string[]) {
-  const ok = (path.length === 1 && ["partners", "orders", "contracts", "team", "products", "reports", "shipping-quote"].includes(path[0])) || (path.length === 3 && path[0] === "contracts" && /^hct_[\w-]{10,80}$/.test(path[1]) && path[2] === "document") || (path.length === 3 && path[0] === "partners" && /^[\w-]{1,100}$/.test(path[1]) && path[2] === "licence");
+  const ok = (path.length === 1 && ["partners", "orders", "contracts", "team", "products", "reports", "shipping-quote", "categories", "reviews", "promotions", "shipping"].includes(path[0])) || (path.length === 3 && path[0] === "contracts" && /^hct_[\w-]{10,80}$/.test(path[1]) && path[2] === "document") || (path.length === 3 && path[0] === "partners" && /^[\w-]{1,100}$/.test(path[1]) && path[2] === "licence");
   return ok ? path.join("/") : null;
 }
 
@@ -28,7 +28,7 @@ async function forward(request: NextRequest, method: "GET" | "POST", path: strin
     body = await request.text();
     let action = "";
     try { action = String(JSON.parse(body)?.action || ""); } catch { return NextResponse.json({ error: "Send the change as JSON." }, { status: 400 }); }
-    const money = ["orders", "partners"].includes(route) && MONEY_ACTIONS.includes(action);
+    const money = ["orders", "partners", "shipping"].includes(route) && MONEY_ACTIONS.includes(action);
     // A shipping price check changes nothing, so every member can ask for one.
     if (route !== "shipping-quote" && !(money ? MONEY : WRITERS).includes(member.role)) return NextResponse.json({ code: "forbidden", error: `Your role (${member.role_label}) can't do this. Ask an owner or admin.` }, { status: 403 });
     const origin = request.headers.get("origin");

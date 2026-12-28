@@ -4,8 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import {
-  BarChart3, Bell, BookOpenCheck, CalendarDays, HeartHandshake, ChevronDown, ClipboardCheck, Gamepad2, Grid2X2, Handshake, KeyRound, LogOut, Mail, Megaphone,
-  Monitor, Package, ReceiptText, Search, Settings, ShoppingBag, SlidersHorizontal, Store, TimerReset, Trophy, Tv, UserRound, WalletCards,
+  BarChart3, Bell, BookOpenCheck, CalendarDays, HeartHandshake, ChevronDown, ClipboardCheck, Gamepad2, Grid2X2, Handshake, KeyRound, LayoutGrid, LogOut, Mail, Megaphone,
+  Monitor, Package, PackageSearch, ReceiptText, Search, Settings, ShoppingBag, SlidersHorizontal, Star, Store, Tag, TimerReset, Trophy, Truck, Tv, UserRound, WalletCards,
 } from 'lucide-react';
 import { HASH_LOGO_URL, apiRequest, cafeLabel, classNames, registeredName } from './lib';
 import { Member, MemberContext, SkeletonRows, initials, useDebounced } from './ui';
@@ -14,6 +14,7 @@ export type SectionId =
   | 'overview' | 'analytics' | 'cafes' | 'bookings' | 'leads' | 'winback' | 'approval' | 'followups' | 'delay-strikes'
   | 'hosts'
   | 'payments' | 'plans'
+  | 'marketplace' | 'categories' | 'reviews' | 'offers' | 'delivery'
   | 'marketplace-orders' | 'products' | 'partners' | 'partner-verification' | 'marketplace-reports' | 'games'
   | 'whatsapp' | 'newsletter' | 'notification-context'
   | 'kiosk' | 'tv-releases' | 'settings';
@@ -53,8 +54,13 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
   {
     label: 'Marketplace',
     items: [
+      { id: 'marketplace', label: 'Marketplace overview', icon: LayoutGrid, keywords: 'dashboard pipeline to do sales shop' },
       { id: 'marketplace-orders', label: 'Marketplace orders', icon: ShoppingBag, keywords: 'delivery tracking cancel refund payout utr customer shipping' },
-      { id: 'products', label: 'Products', icon: Package, keywords: 'marketplace inventory' },
+      { id: 'products', label: 'Products', icon: Package, keywords: 'marketplace inventory listings approve stock' },
+      { id: 'categories', label: 'Categories', icon: PackageSearch, keywords: 'marketplace shop product specifications' },
+      { id: 'offers', label: 'Offers', icon: Tag, keywords: 'marketplace coupon discount promotion code' },
+      { id: 'reviews', label: 'Reviews', icon: Star, keywords: 'marketplace customer rating moderate publish hide' },
+      { id: 'delivery', label: 'Delivery', icon: Truck, keywords: 'marketplace delhivery pickup shipment courier label tracking invoice wallet' },
       { id: 'partners', label: 'Partners', icon: Handshake, keywords: 'collaborators brands commission contracts' },
       { id: 'partner-verification', label: 'Partner verification', icon: ClipboardCheck, keywords: 'marketplace documents fssai food licence bank account verify approve kyc review' },
       { id: 'marketplace-reports', label: 'Marketplace reports', icon: ReceiptText, keywords: 'transaction settlement report b2b b2c orders utr commission shipping quotation delhivery rate' },
@@ -80,12 +86,12 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
 ];
 
 /** The permission a role needs to change things on each page (see Settings > Team & roles).
- * Pages left out are read-only (Analytics) or mix several permissions (Dashboard, Bookings, Marketplace orders, Settings). */
+ * Pages left out are read-only (Analytics) or mix several permissions (Dashboard, Bookings, Marketplace orders, Delivery, Settings). */
 export const SECTION_WRITE_PERMISSION: Partial<Record<string, string>> = {
   cafes: 'cafes.write', leads: 'cafes.write', winback: 'cafes.write', approval: 'cafes.write', followups: 'cafes.write', 'delay-strikes': 'cafes.write',
   hosts: 'cafes.write',
   payments: 'money.write', plans: 'money.write',
-  games: 'cafes.write', partners: 'cafes.write', products: 'cafes.write',
+  games: 'cafes.write', partners: 'cafes.write', products: 'cafes.write', categories: 'cafes.write', offers: 'cafes.write', reviews: 'cafes.write',
   whatsapp: 'settings.write', newsletter: 'settings.write', 'notification-context': 'settings.write', kiosk: 'settings.write',
   'tv-releases': 'settings.write',
 };
@@ -110,6 +116,11 @@ const sections: Record<SectionId, React.ComponentType<SectionProps>> = {
   hosts: dynamic(() => import('./sections/hosts'), { loading }),
   payments: dynamic(() => import('./sections/payouts'), { loading }),
   plans: dynamic(() => import('./sections/plans'), { loading }),
+  marketplace: dynamic(() => import('./sections/market-overview'), { loading }),
+  categories: dynamic(() => import('./sections/market-categories'), { loading }),
+  offers: dynamic(() => import('./sections/market-offers'), { loading }),
+  reviews: dynamic(() => import('./sections/market-reviews'), { loading }),
+  delivery: dynamic(() => import('./sections/market-delivery'), { loading }),
   'marketplace-orders': dynamic(() => import('./sections/marketplace-orders'), { loading }),
   games: dynamic(() => import('./sections/games'), { loading }),
   partners: dynamic(() => import('./sections/partners'), { loading }),

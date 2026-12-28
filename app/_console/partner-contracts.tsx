@@ -116,7 +116,7 @@ export function ContractsPanel({ partners, prefill, onPrefillUsed, canWrite, onP
         {dueFollowUps ? <span className="status-pill warn">{dueFollowUps} follow-up{dueFollowUps > 1 ? 's' : ''} due</span> : null}
         <div className="inline-actions">
           <button onClick={() => void load()} disabled={loading}><RefreshCcw size={15} /> Refresh</button>
-          {canWrite ? <button className="action-button primary compact" onClick={() => setOpen({ contract: null, seed: { details: blankDetails(), vendor_id: null } })}><Plus size={15} /> New draft contract</button> : null}
+          {canWrite ? <button className="cx-button primary small" onClick={() => setOpen({ contract: null, seed: { details: blankDetails(), vendor_id: null } })}><Plus size={15} /> New draft contract</button> : null}
         </div>
       </div>
       {!mailReady ? <div className="action-notice">Email isn&apos;t set up on the marketplace backend yet, so drafts and signing links can&apos;t be emailed. You can still preview drafts, sign for Hash and copy the signing link. To turn email on, add <code>SMTP_HOST</code>, <code>SMTP_USER</code>, <code>SMTP_PASS</code> and <code>MAIL_FROM</code> on Render.</div> : null}
@@ -259,7 +259,7 @@ function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, o
                 <h3>Terms agreed?</h3>
                 <p className="muted-note">Once the partner accepts the terms, mark it agreed. You can then sign for Hash and send it for the partner&apos;s e-signature.</p>
                 <div className="inline-actions">
-                  <button className="action-button primary compact" disabled={!!busy} onClick={() => void run('agree', async () => { const c = await ensureSaved(); const d = await post<{ result: Contract }>('contracts', { action: 'set_status', id: c.id, status: 'agreed' }); onSaved(d.result); })}><CheckCircle2 size={15} /> Mark as agreed</button>
+                  <button className="cx-button primary small" disabled={!!busy} onClick={() => void run('agree', async () => { const c = await ensureSaved(); const d = await post<{ result: Contract }>('contracts', { action: 'set_status', id: c.id, status: 'agreed' }); onSaved(d.result); })}><CheckCircle2 size={15} /> Mark as agreed</button>
                   <button className="danger" disabled={!!busy} onClick={() => { if (window.confirm('Cancel this contract?')) void run('cancel', async () => { const d = await post<{ result: Contract }>('contracts', { action: 'set_status', id: contract.id, status: 'cancelled' }); onSaved(d.result); }); }}>Cancel contract</button>
                 </div>
               </section>
@@ -280,7 +280,7 @@ function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, o
                       <label>Full name<input value={quick.name} onChange={(e) => setQuick({ ...quick, name: e.target.value })} placeholder="Bhanu Joshi" /></label>
                       <label>Designation<input value={quick.title} onChange={(e) => setQuick({ ...quick, title: e.target.value })} placeholder="Founder & CEO" /></label>
                       <label>Work email<input type="email" value={quick.email} onChange={(e) => setQuick({ ...quick, email: e.target.value })} /></label>
-                      <button className="action-button primary compact" disabled={!!busy || quick.name.trim().length < 2 || !/^\S+@\S+\.\S+$/.test(quick.email.trim())} onClick={() => void run('signatory', async () => {
+                      <button className="cx-button primary small" disabled={!!busy || quick.name.trim().length < 2 || !/^\S+@\S+\.\S+$/.test(quick.email.trim())} onClick={() => void run('signatory', async () => {
                         const d = await post<{ result: TeamMember }>('team', { action: 'save', name: quick.name.trim(), title: quick.title.trim(), email: quick.email.trim(), phone: '', is_signatory: true, active: true });
                         onTeamAdded(d.result); setSigner(d.result.id); setNotice(`${d.result.name} can now sign for Hash.`);
                       })}><UserPlus size={15} /> {busy === 'signatory' ? 'Adding…' : 'Add signatory'}</button>
@@ -288,7 +288,7 @@ function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, o
                   </div>
                 ) : null}
                 <div className="inline-actions">
-                  <button className="action-button primary compact" disabled={!!busy || !signer || missing.length > 0} onClick={() => void run('sign', async () => {
+                  <button className="cx-button primary small" disabled={!!busy || !signer || missing.length > 0} onClick={() => void run('sign', async () => {
                     const c = await ensureSaved();
                     const who = signatories.find((t) => t.id === signer);
                     if (!window.confirm(`Sign this agreement electronically as ${who?.name} for Hashforgamers Private Limited${mailReady ? ` and email the signing link to ${recipients.join(', ')}` : ''}? The terms will be frozen.`)) return;
@@ -331,7 +331,7 @@ function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, o
                 ) : (
                   <>
                     <p className="muted-note">{contract.events.some((e) => e.type === 'onboarding_failed') ? 'Automatic onboarding did not finish. ' : ''}Create the partner&apos;s marketplace login from this contract ({details.trading_name}, {details.commission_pct}% commission) and email them their sign-in details and dashboard link.</p>
-                    {canWrite ? <div className="inline-actions"><button className="action-button primary compact" disabled={!!busy} onClick={() => void run('onboard', async () => {
+                    {canWrite ? <div className="inline-actions"><button className="cx-button primary small" disabled={!!busy} onClick={() => void run('onboard', async () => {
                       if (!window.confirm(`Create a marketplace login for ${details.trading_name} and email it to ${details.contact_email}?`)) return;
                       const d = await post<{ result: OnboardResult }>('contracts', { action: 'onboard', id: contract.id });
                       onSaved(d.result.contract); setLogin(d.result); onPartnersChanged?.();
@@ -399,7 +399,7 @@ function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, o
 
         {recipientsEditable ? (
           <div className="inline-actions sticky-actions">
-            <button className="action-button primary compact" disabled={!!busy} onClick={() => void run('save', async () => { await ensureSaved(); setNotice('Saved.'); })}>{busy === 'save' ? 'Saving…' : contract ? 'Save changes' : 'Create draft'}</button>
+            <button className="cx-button primary small" disabled={!!busy} onClick={() => void run('save', async () => { await ensureSaved(); setNotice('Saved.'); })}>{busy === 'save' ? 'Saving…' : contract ? 'Save changes' : 'Create draft'}</button>
             {contract && editable ? <button disabled={!!busy || !mailReady || !details.contact_email} title={!mailReady ? 'Email is not set up on the marketplace backend' : ''} onClick={() => void run('send', async () => {
               const c = await ensureSaved();
               if (!window.confirm(`Email the draft to ${recipients.join(', ')}?`)) return;
@@ -485,7 +485,7 @@ export function TeamPanel({ canWrite }: { canWrite: boolean }) {
             <label className="check-inline"><input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} /> Active</label>
           </div>
           <div className="inline-actions">
-            <button className="action-button primary compact" disabled={busy || form.name.trim().length < 2 || !/^\S+@\S+\.\S+$/.test(form.email)} onClick={() => void save()}><UserPlus size={15} /> {form.id ? 'Save' : 'Add member'}</button>
+            <button className="cx-button primary small" disabled={busy || form.name.trim().length < 2 || !/^\S+@\S+\.\S+$/.test(form.email)} onClick={() => void save()}><UserPlus size={15} /> {form.id ? 'Save' : 'Add member'}</button>
             {form.id ? <button onClick={() => setForm(blank)}>Cancel</button> : null}
           </div>
         </section>
