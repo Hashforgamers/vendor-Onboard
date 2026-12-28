@@ -14,7 +14,7 @@ export type SectionId =
   | 'overview' | 'analytics' | 'cafes' | 'bookings' | 'leads' | 'winback' | 'approval' | 'followups' | 'delay-strikes'
   | 'hosts'
   | 'payments' | 'plans'
-  | 'marketplace-orders' | 'products' | 'partners' | 'marketplace-reports' | 'games'
+  | 'marketplace-orders' | 'products' | 'partners' | 'partner-verification' | 'marketplace-reports' | 'games'
   | 'whatsapp' | 'newsletter' | 'notification-context'
   | 'kiosk' | 'tv-releases' | 'settings';
 
@@ -55,7 +55,8 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
     items: [
       { id: 'marketplace-orders', label: 'Marketplace orders', icon: ShoppingBag, keywords: 'delivery tracking cancel refund payout utr customer shipping' },
       { id: 'products', label: 'Products', icon: Package, keywords: 'marketplace inventory' },
-      { id: 'partners', label: 'Partners', icon: Handshake, keywords: 'collaborators brands commission bank contracts' },
+      { id: 'partners', label: 'Partners', icon: Handshake, keywords: 'collaborators brands commission contracts' },
+      { id: 'partner-verification', label: 'Partner verification', icon: ClipboardCheck, keywords: 'marketplace documents fssai food licence bank account verify approve kyc review' },
       { id: 'marketplace-reports', label: 'Marketplace reports', icon: ReceiptText, keywords: 'transaction settlement report b2b b2c orders utr commission shipping quotation delhivery rate' },
     ],
   },
@@ -112,6 +113,7 @@ const sections: Record<SectionId, React.ComponentType<SectionProps>> = {
   'marketplace-orders': dynamic(() => import('./sections/marketplace-orders'), { loading }),
   games: dynamic(() => import('./sections/games'), { loading }),
   partners: dynamic(() => import('./sections/partners'), { loading }),
+  'partner-verification': dynamic(() => import('./sections/partner-verification'), { loading }),
   products: dynamic(() => import('./sections/products'), { loading }),
   'marketplace-reports': dynamic(() => import('./sections/marketplace-reports'), { loading }),
   whatsapp: dynamic(() => import('./sections/whatsapp'), { loading }),

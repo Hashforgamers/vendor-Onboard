@@ -5,17 +5,15 @@
 import { useState } from 'react';
 import { Check, Download, ExternalLink, X } from 'lucide-react';
 import type { PartnerLicence } from './marketplace-api';
-import { licenceState } from './partner-terms';
+import { LICENCE_STATUS, licenceState } from './partner-terms';
 import { Pill, formatDate } from './ui';
-
-const STATUS = { pending: ['warn', 'To review'], approved: ['good', 'Approved'], rejected: ['bad', 'Re-upload asked'] } as const;
 
 export function PartnerLicenceCard({ partnerId, licence, canReview, busy, onReview }: {
   partnerId: string; licence: PartnerLicence; canReview: boolean; busy: boolean; onReview: (decision: 'approved' | 'rejected', note: string) => Promise<unknown>;
 }) {
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
-  const [tone, label] = STATUS[licence.status];
+  const [tone, label] = LICENCE_STATUS[licence.status];
   // The upload id changes with every new file, so a replaced PDF is never shown from memory.
   const src = `/api/marketplace/partners/${partnerId}/licence?v=${licence.id}`;
   const expired = licenceState(licence.fssai_expiry) === 'expired';
@@ -30,7 +28,7 @@ export function PartnerLicenceCard({ partnerId, licence, canReview, busy, onRevi
         {licence.reviewed_at ? <div><dt>Reviewed by</dt><dd>{(licence.reviewed_by || '').replace(/^super-admin-console:?/, '').split('@')[0] || 'Hash'} · {formatDate(licence.reviewed_at, true)}</dd></div> : null}
         {licence.note ? <div><dt>Reason sent</dt><dd>{licence.note}</dd></div> : null}
       </dl>
-      <div className="vx-preview small"><iframe className="vx-preview-frame" src={`${src}#navpanes=0&view=FitH`} title="FSSAI licence" /></div>
+      <div className="vx-preview"><iframe className="vx-preview-frame" src={`${src}#navpanes=0&view=FitH`} title="FSSAI licence" /></div>
       <div className="cx-form-actions">
         <a className="cx-button small ghost" href={src} target="_blank" rel="noreferrer"><ExternalLink size={13} /> Open</a>
         <a className="cx-button small ghost" href={src} download="fssai-licence.pdf"><Download size={13} /> Download</a>
