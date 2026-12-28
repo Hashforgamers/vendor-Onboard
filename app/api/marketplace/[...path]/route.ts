@@ -4,7 +4,7 @@ import { SESSION_COOKIE, memberForSession } from "../../../lib/backend";
 export const dynamic = "force-dynamic";
 
 // Server-side bridge to the marketplace (Medusa) backend that powers partners.hashforgamers.com.
-// Paths: partners, orders, contracts, contracts/<id>/document, team, products (review queue), reports, shipping-quote (price check). The internal key never reaches the browser.
+// Paths: partners, orders, contracts, contracts/<id>/document, partners/<id>/licence (the FSSAI licence PDF), team, products (review queue), reports, shipping-quote (price check). The internal key never reaches the browser.
 const SETUP = "Setup needed: set MEDUSA_BACKEND_URL and MEDUSA_INTERNAL_API_KEY in this deployment, then redeploy.";
 // The roles that hold cafes.write and money.write in hfg-onboard (services/admin_auth.py).
 const WRITERS = ["owner", "admin", "operations"];
@@ -12,7 +12,7 @@ const MONEY = ["owner", "admin", "finance"];
 const MONEY_ACTIONS = ["record_manual_refund", "review_adjustment", "record_payout", "payout_failed", "set_terms", "view_bank", "verify_bank"];
 
 function target(path: string[]) {
-  const ok = (path.length === 1 && ["partners", "orders", "contracts", "team", "products", "reports", "shipping-quote"].includes(path[0])) || (path.length === 3 && path[0] === "contracts" && /^hct_[\w-]{10,80}$/.test(path[1]) && path[2] === "document");
+  const ok = (path.length === 1 && ["partners", "orders", "contracts", "team", "products", "reports", "shipping-quote"].includes(path[0])) || (path.length === 3 && path[0] === "contracts" && /^hct_[\w-]{10,80}$/.test(path[1]) && path[2] === "document") || (path.length === 3 && path[0] === "partners" && /^[\w-]{1,100}$/.test(path[1]) && path[2] === "licence");
   return ok ? path.join("/") : null;
 }
 
@@ -22,7 +22,7 @@ async function forward(request: NextRequest, method: "GET" | "POST", path: strin
   const member = await memberForSession(session);
   if (!member) return NextResponse.json({ code: "session_expired", error: "Your session has ended. Sign in again." }, { status: 401 });
   const route = target(path);
-  if (!route || (method === "POST" && (route.endsWith("/document") || route === "reports"))) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!route || (method === "POST" && (route.endsWith("/document") || route.endsWith("/licence") || route === "reports"))) return NextResponse.json({ error: "Not found" }, { status: 404 });
   let body: string | undefined;
   if (method === "POST") {
     body = await request.text();
@@ -38,7 +38,7 @@ async function forward(request: NextRequest, method: "GET" | "POST", path: strin
   const key = process.env.MEDUSA_INTERNAL_API_KEY || "";
   if (!base || !key) return NextResponse.json({ error: SETUP, setup_required: true }, { status: 503 });
   const headers = new Headers({
-    accept: route.endsWith("/document") ? "text/html" : "application/json",
+    accept: route.endsWith("/document") ? "text/html" : route.endsWith("/licence") ? "application/pdf, application/json" : "application/json",
     "x-hash-internal-key": key,
     "x-hash-admin-actor": member.email || member.name || "",
     "x-hash-admin-ip": (request.headers.get("x-forwarded-for") || "").split(",")[0].trim(),
@@ -47,7 +47,7 @@ async function forward(request: NextRequest, method: "GET" | "POST", path: strin
   const query = new URL(request.url).search;
   try {
     const res = await fetch(`${base}/hash-internal/${route}${query}`, { method, headers, body, cache: "no-store", signal: AbortSignal.timeout(45000) });
-    const text = await res.text();
+    const text = await res.arrayBuffer(); // Bytes, so a PDF arrives intact.
     if (res.status === 401) return NextResponse.json({ error: "The marketplace backend rejected the internal key. Make MEDUSA_INTERNAL_API_KEY here match HASH_INTERNAL_API_KEY on the backend.", setup_required: true }, { status: 503 });
     return new NextResponse(text, { status: res.status, headers: { "content-type": res.headers.get("content-type") || "application/json", "cache-control": "no-store" } });
   } catch (e) {

@@ -17,6 +17,9 @@ export async function marketplaceRequest<T>(path: string, init?: RequestInit): P
 export const marketplacePost = <T = { result: { message?: string } }>(path: string, body: Record<string, unknown>) =>
   marketplaceRequest<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
+/** The FSSAI licence a partner uploaded last. It counts for listings once Hash approves it. */
+export type PartnerLicence = { id: string; fssai_license: string; fssai_expiry: string; filename: string; status: 'pending' | 'approved' | 'rejected'; note: string; uploaded_at: string; reviewed_at?: string | null; reviewed_by?: string | null };
+
 /** The partner list of an older backend has no effective terms; the plain commission is then right. */
 export type Partner = {
   id: string;
@@ -34,6 +37,7 @@ export type Partner = {
   members: number;
   bank_added: boolean;
   bank_verified: boolean;
+  licence?: PartnerLicence | null;
   listings_approved: number;
   listings_pending: number;
   listings_rejected: number;

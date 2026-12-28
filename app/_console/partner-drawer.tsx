@@ -4,6 +4,7 @@
 
 import { useState } from 'react';
 import { marketplacePost, type Partner } from './marketplace-api';
+import { PartnerLicenceCard } from './partner-licence';
 import { licenceState, modeLabel, percent, toBps } from './partner-terms';
 import { Drawer, Notice, Pill, errorText, formatDate, useMember } from './ui';
 
@@ -59,6 +60,9 @@ export function PartnerDrawer({ partner, onClose, onChanged }: { partner: Partne
             <div><dt>Partner since</dt><dd>{formatDate(partner.created_at)}</dd></div>
           </dl>
         </section>
+
+        {partner.licence ? <PartnerLicenceCard key={partner.licence.id} partnerId={partner.id} licence={partner.licence} canReview={can('cafes.write')} busy={busy}
+          onReview={(decision, note) => run({ action: 'review_licence', id: partner.licence?.id, decision, note }, decision === 'approved' ? 'Licence approved. The partner is told by email.' : 'New licence asked for. The partner gets your reason by email.')} /> : null}
 
         <form className="cx-card" onSubmit={saveTerms}>
           <div className="cx-card-head"><div><h2>Terms</h2><p className="cx-muted">{contractTerms ? `The signed contract sets the commission: ${percent(partner.effective_commission_bps ?? partner.commission_bps)} now.` : 'For new orders. Orders already placed keep their terms.'}</p></div></div>

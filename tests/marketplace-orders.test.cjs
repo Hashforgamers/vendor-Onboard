@@ -89,3 +89,25 @@ test('the new pages are in the menu and money buttons need money.write', () => {
   assert.match(drawer, /can\('cafes\.delete'\) \? <button className="danger"[^\n]*Deboard/);
   assert.match(drawer, /The new PIN is/);
 });
+
+test('a partner licence opens as a PDF, byte for byte, and cannot be posted to', async () => {
+  class NextResponse extends Response { static json(body, init) { return new NextResponse(JSON.stringify(body), init); } }
+  const pdf = Uint8Array.from([0x25, 0x50, 0x44, 0x46, 0xff, 0x00, 0xe2, 0x80]);
+  const called = [];
+  const mod = load('app/api/marketplace/[...path]/route.ts', {
+    process: { env: { MEDUSA_BACKEND_URL: 'https://m.test', MEDUSA_INTERNAL_API_KEY: 'k' } }, Response,
+    fetch: async (url) => { called.push(url); return new Response(pdf, { status: 200, headers: { 'content-type': 'application/pdf' } }); },
+    require: (name) => (name === 'next/server' ? { NextResponse } : { SESSION_COOKIE: 's', memberForSession: async () => ({ role: 'viewer', role_label: 'viewer' }) }),
+  });
+  const send = (method, path) => {
+    const request = new Request(`https://a.test/api/marketplace/${path.join('/')}`, { method, ...(method === 'POST' ? { body: '{}' } : {}) });
+    request.cookies = { get: () => ({ value: '1' }) };
+    return mod[method](request, { params: Promise.resolve({ path }) });
+  };
+  const res = await send('GET', ['partners', 'hv_1', 'licence']);
+  assert.equal(res.headers.get('content-type'), 'application/pdf');
+  assert.deepEqual([...new Uint8Array(await res.arrayBuffer())], [...pdf]);
+  assert.deepEqual(called, ['https://m.test/hash-internal/partners/hv_1/licence']);
+  assert.equal((await send('POST', ['partners', 'hv_1', 'licence'])).status, 404);
+  assert.equal((await send('GET', ['partners', '../orders', 'licence'])).status, 404);
+});
