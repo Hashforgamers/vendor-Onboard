@@ -25,7 +25,7 @@ test('shared setup login: missing configuration and wrong credentials are refuse
 function proxyWith({env,member}){
   const calls=[];
   const backend={SESSION_COOKIE:'hfg_admin_session',backendBase:()=>env.ONBOARD_BACKEND_URL,clientIp:()=>'',memberForSession:async(s)=>s==='good'?member:null};
-  const mod=load('app/api/backend/[...path]/route.ts',{process:{env},require:(n)=>n==='next/server'?{NextResponse}:n.endsWith('lib/backend')?backend:require(n),
+  const mod=load('app/api/backend/[...path]/route.ts',{process:{env},require:(n)=>n==='next/server'?{NextResponse}:n.endsWith('lib/areas')?load('app/lib/areas.ts',{}):n.endsWith('lib/backend')?backend:require(n),
     fetch:async(url,options)=>{calls.push({url,options});return new Response('{}',{status:200,headers:{'content-type':'application/json'}});}});
   return {mod,calls};
 }
@@ -69,7 +69,7 @@ test('non-admin writes are checked against the member role before forwarding',as
 test('sign-in sets an httpOnly strict session cookie and never returns the token',async()=>{
   const backend={callBackend:async(p,init)=>p==='admin/auth/login'&&init.body.password==='right'?{status:200,data:{token:'secret-token',user:{name:'B'},expires_at:'x'}}:{status:401,data:{message:'Email or password is incorrect.'}},
     clientIp:()=>'',sameOrigin:()=>true,sessionCookie:(value,maxAge=43200)=>({name:'hfg_admin_session',value,httpOnly:true,secure:true,sameSite:'strict',path:'/',maxAge})};
-  const mod=load('app/api/auth/login/route.ts',{process:{env:{}},require:(n)=>n==='next/server'?{NextResponse}:n.endsWith('lib/backend')?backend:require(n)});
+  const mod=load('app/api/auth/login/route.ts',{process:{env:{}},require:(n)=>n==='next/server'?{NextResponse}:n.endsWith('lib/areas')?load('app/lib/areas.ts',{}):n.endsWith('lib/backend')?backend:require(n)});
   const bad=await mod.POST(new Request('https://admin.test/api/auth/login',{method:'POST',body:JSON.stringify({email:'a@b.c',password:'wrong'})}));
   assert.equal(bad.status,401);assert.equal(bad._cookies.length,0);
   const ok=await mod.POST(new Request('https://admin.test/api/auth/login',{method:'POST',body:JSON.stringify({email:'a@b.c',password:'right'})}));

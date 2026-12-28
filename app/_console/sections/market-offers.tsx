@@ -12,7 +12,8 @@ import { money } from './marketplace-reports-lib';
 const PER_PAGE = 100;
 type Item = { product_id: string; title: string; vendor_id: string; vendor_name: string };
 
-export default function MarketOffers() {
+/** `embedded`: shown as a tab of Offers from Hash, which has its own page title. */
+export function MarketOfferList({ embedded = false }: { embedded?: boolean }) {
   const canEdit = useMember().can('cafes.write');
   const [data, setData] = useState<{ promotions: Offer[]; count: number } | null>(null);
   const [items, setItems] = useState<Item[]>([]);
@@ -45,12 +46,13 @@ export default function MarketOffers() {
     return ids.length === 1 ? first || '1 product' : first ? `${first} and ${ids.length - 1} more` : `${ids.length} products`;
   };
 
-  return (
-    <div className="cx-stack">
-      <PageHeader title="Offers" actions={<>
+  const actions = <>
         <button className="cx-button ghost" disabled={loading} onClick={() => { setError(''); void load(); }}><RefreshCcw size={15} className={loading ? 'spin' : ''} /> Refresh</button>
         {canEdit ? <button className="cx-button primary" onClick={() => setCreating(true)}><Plus size={15} /> Create offer</button> : null}
-      </>} />
+      </>;
+  return (
+    <div className="cx-stack">
+      {embedded ? <div className="cx-toolbar"><p className="cx-muted">Coupon codes and automatic discounts in the online store.</p><div className="cx-toolbar-right">{actions}</div></div> : <PageHeader title="Offers" actions={actions} />}
       <Notice tone="bad" onClose={() => setError('')}>{error}</Notice>
       <Notice tone="good" onClose={() => setNotice('')}>{notice}</Notice>
       <section className="cx-card flush"><div className="cx-table">
@@ -75,6 +77,8 @@ export default function MarketOffers() {
     </div>
   );
 }
+
+export default function MarketOffers() { return <MarketOfferList />; }
 
 const instant = (local: string) => (local ? new Date(local).toISOString() : null);
 

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE, memberForSession } from "../../../lib/backend";
+import { covers } from "../../../lib/areas";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ async function forward(request: NextRequest, method: "GET" | "POST", path: strin
   if (!session) return NextResponse.json({ code: "signed_out", error: "Sign in to the Hash console to continue." }, { status: 401 });
   const member = await memberForSession(session);
   if (!member) return NextResponse.json({ code: "session_expired", error: "Your session has ended. Sign in again." }, { status: 401 });
+  if (!covers(member, "marketplace")) return NextResponse.json({ code: "area_forbidden", error: "Your account doesn't cover the marketplace. Ask an owner to add it." }, { status: 403 });
   const route = target(path);
   if (!route || (method === "POST" && (route.endsWith("/document") || route.endsWith("/licence") || route === "reports"))) return NextResponse.json({ error: "Not found" }, { status: 404 });
   let body: string | undefined;

@@ -8,7 +8,7 @@ type Row = Record<string, string | number | boolean | null>;
 type Filters = { start: string; end: string; channel: string; basis: string };
 type ReportResponse = { rows?: Row[]; has_more?: boolean; total?: number | null; unavailable?: boolean; message?: string; success?: boolean };
 type Kpis = { revenue: number; revenue_gross: number; discounts: number; bookings: number; transactions: number; active_gamers: number; active_cafes: number; new_users: number; avg_booking_value: number; platform_fee_estimate: number };
-type OverviewResponse = { current: Kpis; previous: Kpis; previous_range: { start: string; end: string } };
+type OverviewResponse = { message?: string; current: Kpis; previous: Kpis; previous_range: { start: string; end: string } };
 
 type Column = { key: string; label: string; kind?: 'money' | 'number' | 'pct' | 'date' | 'channel' | 'status' | 'text'; align?: 'right' };
 
@@ -287,6 +287,8 @@ function KpiTiles({ api, filters, refreshKey }: { api: Api; filters: Filters; re
     { key: 'active_cafes', label: 'Cafes with sales' },
   ];
   if (error) return <div role="alert" className="an-state bad">{error}</div>;
+  // A report the database can't answer yet comes back without numbers.
+  if (data && !data.current) return <State unavailable={data.message || 'These numbers are not available yet.'} />;
   return (
     <div className="an-kpis">
       {tiles.map((tile) => {

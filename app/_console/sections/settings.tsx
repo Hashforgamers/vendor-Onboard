@@ -1,25 +1,28 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Bell, Copy, CreditCard, FileText, KeyRound, Mail, Monitor, RotateCcw, Send, ShieldCheck, SlidersHorizontal, UserPlus, Users, WalletCards } from 'lucide-react';
-import { apiRequest, cafeLabel, classNames } from '../lib';
+import { Bell, CreditCard, FileText, KeyRound, Mail, Monitor, RotateCcw, Radio, Send, SlidersHorizontal, Trophy, Tv, WalletCards } from 'lucide-react';
+import { apiRequest, cafeLabel } from '../lib';
+import type { Area } from '../../lib/areas';
 import type { SectionProps } from '../shell';
 import { EmptyState, Notice, PageHeader, Pager, Pagination, Pill, SkeletonRows, Tabs, errorText, formatDate, relativeTime, useMember } from '../ui';
 import { describeChange } from './cafe-followups';
+import { TeamAccess } from './team';
 import EmailTemplates from '../../email-templates';
 
 type Tab = 'account' | 'team' | 'email' | 'templates' | 'system-emails' | 'email-log' | 'audit' | 'more';
 const json = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 export default function SettingsSection({ tab, navigate }: SectionProps) {
-  const { can } = useMember();
+  const { can, inArea } = useMember();
+  const readsEmail = inArea('platform') || inArea('cafes');
   const tabs: Array<{ id: Tab; label: string; hidden?: boolean }> = [
     { id: 'account', label: 'My account' },
-    { id: 'team', label: 'Team & roles', hidden: !can('team.manage') },
-    { id: 'email', label: 'Email & reminders' },
-    { id: 'templates', label: 'Email templates' },
-    { id: 'system-emails', label: 'System emails' },
-    { id: 'email-log', label: 'Sent emails' },
+    { id: 'team', label: 'Team access', hidden: !can('team.manage') },
+    { id: 'email', label: 'Email & reminders', hidden: !readsEmail },
+    { id: 'templates', label: 'Email templates', hidden: !readsEmail },
+    { id: 'system-emails', label: 'System emails', hidden: !inArea('platform') },
+    { id: 'email-log', label: 'Sent emails', hidden: !readsEmail },
     { id: 'audit', label: 'Audit log', hidden: !can('audit.read') },
     { id: 'more', label: 'Other settings' },
   ];
@@ -30,7 +33,7 @@ export default function SettingsSection({ tab, navigate }: SectionProps) {
       <PageHeader eyebrow="Platform" title="Settings" description="Your account, the Hash team, email and reminders, and links to every other setting in one place." />
       <Tabs value={active} onChange={setActive} tabs={tabs} />
       {active === 'account' ? <AccountTab /> : null}
-      {active === 'team' ? <TeamTab /> : null}
+      {active === 'team' ? <TeamAccess /> : null}
       {active === 'email' ? <EmailTab /> : null}
       {active === 'templates' ? <TemplatesTab /> : null}
       {active === 'system-emails' ? <EmailTemplates api={apiRequest} /> : null}
@@ -85,130 +88,6 @@ function AccountTab() {
   );
 }
 
-/* ---------- team ---------- */
-
-type TeamUser = { id: number; email: string; name: string; role: string; role_label: string; is_active: boolean; must_change_password: boolean; last_login_at?: string | null; created_at?: string | null; temporary_password?: string };
-const ROLE_HELP: Record<string, string> = {
-  owner: 'Everything, including adding other owners.',
-  admin: 'Everything except managing owners.',
-  operations: 'Cafes, onboarding leads, win-back, verification, follow-ups, games, partners, contracts and products. No money moves or settings.',
-  finance: 'Payouts, invoices, invoice profile, each cafe’s plan and the plans on sale. Read-only on cafes and everything else.',
-  viewer: 'Sees every page and report, except the team and audit log. Changes nothing.',
-};
-
-// Who can change each area. Reading is open to every role except where noted. Kept in step with
-// ROLE_PERMISSIONS and permission_for in hfg-onboard (services/admin_auth.py).
-const AREA_ACCESS: Array<{ area: string; who: string }> = [
-  { area: 'All cafes, onboarding leads, win-back, verification, follow-ups', who: 'Owner, Admin, Operations' },
-  { area: 'Games, partners, partner contracts, products', who: 'Owner, Admin, Operations' },
-  { area: 'Payouts, invoices, invoice profile, a cafe’s plan, plans on sale', who: 'Owner, Admin, Finance' },
-  { area: 'Payout settings (RazorpayX keys)', who: 'Owner, Admin' },
-  { area: 'Email & reminders, email templates, system emails, sender settings', who: 'Owner, Admin' },
-  { area: 'WhatsApp, newsletter, push notifications, kiosk releases', who: 'Owner, Admin' },
-  { area: 'Dashboard, analytics, sent emails', who: 'Read-only for every role' },
-  { area: 'Team & roles, audit log (view and change)', who: 'Owner, Admin. Only an owner manages owners' },
-];
-
-function TeamTab() {
-  const { member, can } = useMember();
-  const [users, setUsers] = useState<TeamUser[] | null>(null);
-  const [form, setForm] = useState({ name: '', email: '', role: 'operations' });
-  const [notice, setNotice] = useState('');
-  const [error, setError] = useState('');
-  const [secret, setSecret] = useState<{ email: string; password: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const load = useCallback(() => {
-    apiRequest<{ users: TeamUser[] }>('admin/team-users').then((d) => setUsers(d.users)).catch((e) => { setUsers([]); setError(errorText(e, 'Could not load the team.')); });
-  }, []);
-  useEffect(() => { load(); }, [load]);
-
-  const add = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setBusy(true); setError(''); setNotice('');
-    try {
-      const { user } = await apiRequest<{ user: TeamUser }>('admin/team-users', json('POST', form));
-      if (user.temporary_password) setSecret({ email: user.email, password: user.temporary_password });
-      setForm({ name: '', email: '', role: 'operations' });
-      setNotice(`${user.name} added. Share the temporary password privately; they set their own on first sign-in.`);
-      load();
-    } catch (e) { setError(errorText(e, 'Could not add the member.')); } finally { setBusy(false); }
-  };
-  const update = async (user: TeamUser, body: Record<string, unknown>, confirmText?: string) => {
-    if (confirmText && !window.confirm(confirmText)) return;
-    setError(''); setNotice('');
-    try {
-      const { user: next } = await apiRequest<{ user: TeamUser }>(`admin/team-users/${user.id}`, json('PATCH', body));
-      if (next.temporary_password) setSecret({ email: next.email, password: next.temporary_password });
-      setNotice(`${next.name} updated.`);
-      load();
-    } catch (e) { setError(errorText(e, 'Update failed.')); }
-  };
-  const roles = can('team.owners') ? ['owner', 'admin', 'operations', 'finance', 'viewer'] : ['admin', 'operations', 'finance', 'viewer'];
-
-  return (
-    <div className="cx-stack tight">
-      <Notice tone="good" onClose={() => setNotice('')}>{notice}</Notice>
-      <Notice tone="bad" onClose={() => setError('')}>{error}</Notice>
-      {secret ? (
-        <div className="cx-secret">
-          <div><strong>Temporary password for {secret.email}</strong><code>{secret.password}</code><small>Shown once. Send it over a private channel.</small></div>
-          <button className="cx-button small" onClick={() => void navigator.clipboard.writeText(secret.password).then(() => setNotice('Copied.'))}><Copy size={13} /> Copy</button>
-          <button className="cx-button small ghost" onClick={() => setSecret(null)}>Hide</button>
-        </div>
-      ) : null}
-      <div className="cx-grid two-one">
-        <section className="cx-card flush">
-          <div className="cx-card-head padded"><div><h2><Users size={16} /> Hash team</h2></div></div>
-          <div className="cx-table">
-            <div className="cx-tr head cols-team"><span>Member</span><span>Role</span><span>Last sign-in</span><span>Status</span><span /></div>
-            {users === null ? <SkeletonRows rows={4} columns={5} /> : users.map((user) => {
-              const self = user.id === member?.id;
-              const locked = user.role === 'owner' && !can('team.owners');
-              return (
-                <div className="cx-tr cols-team" key={user.id}>
-                  <span className="cx-cell-main"><strong>{user.name}{self ? ' (you)' : ''}</strong><small>{user.email}</small></span>
-                  <span>
-                    <select className="cx-select small" aria-label={`Role for ${user.name}`} value={user.role} disabled={self || locked}
-                      onChange={(e) => void update(user, { role: e.target.value }, `Change ${user.name} to ${e.target.value}?`)}>
-                      {(locked ? ['owner'] : roles).map((role) => <option key={role} value={role}>{role[0].toUpperCase() + role.slice(1)}</option>)}
-                    </select>
-                  </span>
-                  <span>{user.last_login_at ? relativeTime(user.last_login_at) : 'Never'}</span>
-                  <span>{user.is_active ? (user.must_change_password ? <Pill tone="warn">Invited</Pill> : <Pill tone="good">Active</Pill>) : <Pill tone="bad">Deactivated</Pill>}</span>
-                  <span className="cx-row-actions">
-                    {!self && !locked ? <>
-                      <button className="cx-button small ghost" onClick={() => void update(user, { reset_password: true, unlock: true }, `Reset ${user.name}'s password? They will be signed out.`)}>Reset password</button>
-                      <button className={classNames('cx-button small', user.is_active ? 'danger-ghost' : '')} onClick={() => void update(user, { is_active: !user.is_active }, user.is_active ? `Deactivate ${user.name}? They are signed out immediately.` : undefined)}>{user.is_active ? 'Deactivate' : 'Reactivate'}</button>
-                    </> : null}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-        <div className="cx-stack tight">
-          <form className="cx-card" onSubmit={add}>
-            <div className="cx-card-head"><div><h2><UserPlus size={16} /> Add a member</h2></div></div>
-            <label className="cx-field">Name<input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
-            <label className="cx-field">Work email<input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
-            <label className="cx-field">Role<select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>{roles.map((role) => <option key={role} value={role}>{role[0].toUpperCase() + role.slice(1)}</option>)}</select></label>
-            <small className="cx-muted">{ROLE_HELP[form.role]}</small>
-            <div className="cx-form-actions"><button className="cx-button primary" disabled={busy}>{busy ? 'Adding…' : 'Add member'}</button></div>
-          </form>
-          <section className="cx-card">
-            <h3><ShieldCheck size={16} /> What each role can do</h3>
-            <dl className="cx-kv compact">{Object.entries(ROLE_HELP).map(([role, help]) => <div key={role}><dt>{role[0].toUpperCase() + role.slice(1)}</dt><dd>{help}</dd></div>)}</dl>
-          </section>
-          <section className="cx-card">
-            <h3><ShieldCheck size={16} /> Who can change each area</h3>
-            <dl className="cx-kv compact">{AREA_ACCESS.map((row) => <div key={row.area}><dt>{row.area}</dt><dd>{row.who}</dd></div>)}</dl>
-          </section>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /* ---------- email ---------- */
 
 type EmailSettings = {
@@ -220,7 +99,7 @@ type EmailSettings = {
 };
 
 function EmailTab() {
-  const { can } = useMember();
+  const { can, inArea } = useMember();
   const [settings, setSettings] = useState<EmailSettings | null>(null);
   const [form, setForm] = useState<Record<string, string | number | boolean>>({});
   const [testTo, setTestTo] = useState('');
@@ -245,7 +124,7 @@ function EmailTab() {
     catch (e) { setError(errorText(e, 'Test failed.')); } finally { setBusy(false); }
   };
   if (!settings) return error ? <Notice tone="bad">{error}</Notice> : <SkeletonRows rows={4} columns={2} />;
-  const editable = can('settings.write');
+  const editable = can('settings.write') && inArea('platform');
   const field = (key: string, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <label className="cx-field">{label}<input {...props} disabled={!editable} value={String(form[key] ?? '')} onChange={(e) => setForm({ ...form, [key]: props.type === 'number' ? Number(e.target.value) : e.target.value })} /></label>
   );
@@ -297,14 +176,14 @@ function EmailTab() {
 type Template = { key: string; name: string; description: string; placeholders: string[]; subject: string; body: string; enabled: boolean; customized: boolean; updated_by?: string | null; updated_at?: string | null };
 
 function TemplatesTab() {
-  const { can } = useMember();
+  const { can, inArea } = useMember();
   const [templates, setTemplates] = useState<Template[] | null>(null);
   const [selected, setSelected] = useState('');
   const [draft, setDraft] = useState<{ subject: string; body: string; enabled: boolean } | null>(null);
   const [preview, setPreview] = useState<{ subject: string; body: string } | null>(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const editable = can('settings.write');
+  const editable = can('settings.write') && inArea('platform');
   const load = useCallback((keep?: string) => {
     apiRequest<{ templates: Template[] }>('admin/email/templates').then((d) => {
       setTemplates(d.templates);
@@ -435,7 +314,7 @@ function AuditTab() {
             <span>{formatDate(row.created_at, true)}</span>
             <span>{row.actor_email || '—'}</span>
             <span className="cx-cell-main"><strong>{label(row)}</strong><small>{row.action}</small></span>
-            <span>{row.target_type ? `${row.target_type.replace('_', ' ')} #${row.target_id}` : '—'}</span>
+            <span>{row.target_type ? `${row.target_type.replaceAll('_', ' ')} ${row.target_id || ''}` : '—'}</span>
             <span>{row.status_code ? (row.status_code < 400 ? <Pill tone="good">{row.status_code}</Pill> : <Pill tone="bad">{row.status_code}</Pill>) : row.action === 'auth.login_failed' ? <Pill tone="bad">failed</Pill> : <Pill tone="good">ok</Pill>}</span>
           </div>
         ))}
@@ -447,18 +326,22 @@ function AuditTab() {
 }
 
 function MoreTab({ navigate }: { navigate: SectionProps['navigate'] }) {
-  const cards: Array<{ title: string; text: string; icon: React.ComponentType<{ size?: number }>; go: () => void }> = [
-    { title: 'Payout settings', text: 'RazorpayX keys, automatic end-of-day payouts, payout mode and minimum.', icon: WalletCards, go: () => navigate('payments') },
-    { title: 'Invoice profile', text: 'Legal name, GSTIN, GST rate and payment details printed on cafe invoices.', icon: FileText, go: () => navigate('payments') },
-    { title: 'Subscription plans', text: 'Packages, prices and which dashboard features each includes.', icon: SlidersHorizontal, go: () => navigate('plans') },
-    { title: 'WhatsApp sender', text: 'Meta account, message pack price, templates and connection checks.', icon: Mail, go: () => navigate('whatsapp') },
-    { title: 'Push notifications', text: 'Context for the scheduled gamer notifications and fallback text.', icon: Bell, go: () => navigate('notification-context') },
-    { title: 'Kiosk releases', text: 'The Windows kiosk installer offered to cafes.', icon: Monitor, go: () => navigate('kiosk') },
-    { title: 'Cafe plans', text: 'Open a cafe, then its Plan tab, to change its plan, period or next payment date.', icon: CreditCard, go: () => navigate('cafes') },
+  const { inArea } = useMember();
+  const cards: Array<{ area: Area; title: string; text: string; icon: React.ComponentType<{ size?: number }>; go: () => void }> = [
+    { area: 'cafes', title: 'Payout settings', text: 'RazorpayX keys, automatic end-of-day payouts, payout mode and minimum.', icon: WalletCards, go: () => navigate('payments') },
+    { area: 'cafes', title: 'Invoice profile', text: 'Legal name, GSTIN, GST rate and payment details printed on cafe invoices.', icon: FileText, go: () => navigate('payments') },
+    { area: 'cafes', title: 'Subscription plans', text: 'Packages, prices and which dashboard features each includes.', icon: SlidersHorizontal, go: () => navigate('plans') },
+    { area: 'cafes', title: 'Cafe plans', text: 'Open a cafe, then its Plan tab, to change its plan, period or next payment date.', icon: CreditCard, go: () => navigate('cafes') },
+    { area: 'tournaments', title: 'Tournament prices and rules', text: 'What hosts pay, and how long players can raise a complaint.', icon: Trophy, go: () => navigate('hosts', { tab: 'settings' }) },
+    { area: 'streaming', title: 'Streaming rules', text: 'Who can go live, how long a stream may run and which words are not allowed.', icon: Radio, go: () => navigate('streaming', { tab: 'rules' }) },
+    { area: 'platform', title: 'WhatsApp sender', text: 'Meta account, message pack price, templates and connection checks.', icon: Mail, go: () => navigate('whatsapp') },
+    { area: 'platform', title: 'Push notifications', text: 'Context for the scheduled gamer notifications and fallback text.', icon: Bell, go: () => navigate('notification-context') },
+    { area: 'platform', title: 'Kiosk releases', text: 'The Windows kiosk installer offered to cafes.', icon: Monitor, go: () => navigate('kiosk') },
+    { area: 'platform', title: 'TV app releases', text: 'The PlayStation TV app, from Google Play or an APK file.', icon: Tv, go: () => navigate('tv-releases') },
   ];
   return (
     <div className="cx-link-grid">
-      {cards.map((card) => {
+      {cards.filter((card) => inArea(card.area)).map((card) => {
         const Icon = card.icon;
         return <button key={card.title} type="button" className="cx-link-card" onClick={card.go}><i><Icon size={18} /></i><strong>{card.title}</strong><small>{card.text}</small></button>;
       })}

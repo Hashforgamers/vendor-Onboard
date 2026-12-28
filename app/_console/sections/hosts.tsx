@@ -189,8 +189,9 @@ function HostDrawer({ id, version, onClose, onChanged, onTournament }: { id: num
 }
 
 type View = 'tournaments' | 'money' | 'disputes' | 'settings';
-const VIEWS: Array<{ id: View; label: string }> = [{ id: 'tournaments', label: 'All tournaments' }, { id: 'money', label: 'Money' }, { id: 'disputes', label: 'Complaints' }, { id: 'settings', label: 'Prices and rules' }];
-const isView = (value: string): value is View => VIEWS.some((v) => v.id === value);
+// Each view is its own entry in the Tournaments menu (shell.tsx).
+const VIEWS: Record<View, string> = { tournaments: 'All tournaments', money: 'Tournament money', disputes: 'Complaints', settings: 'Prices and rules' };
+const isView = (value: string): value is View => value in VIEWS;
 
 const NEW = { name: '', email: '', contact_name: '', phone: '', city: '', kind: 'community', verified: false, waive: '', fee_free: false };
 
@@ -199,8 +200,8 @@ export default function HostsSection({ tab: routeTab, navigate }: SectionProps) 
   const editable = can('cafes.write');
   const [data, setData] = useState<Overview | null>(null);
   // Links from the dashboard: #hosts?tab=submitted, disputes, money, or overdue for prizes nobody paid.
-  const [filter, setFilter] = useState<HostStatus | 'all' | View>(routeTab === 'overdue' ? 'tournaments' : routeTab && (isView(routeTab) || routeTab in STATUS) ? routeTab as HostStatus | View : 'all');
-  const [prize, setPrize] = useState<PrizeFilter>(routeTab === 'overdue' ? 'overdue' : '');
+  const prize: PrizeFilter = routeTab === 'overdue' ? 'overdue' : routeTab === 'prizes-due' ? 'due' : '';
+  const [filter, setFilter] = useState<HostStatus | 'all' | View>(prize ? 'tournaments' : routeTab && (isView(routeTab) || routeTab in STATUS) ? routeTab as HostStatus | View : 'all');
   const [search, setSearch] = useState(''); const query = useDebounced(search);
   const [openId, setOpenId] = useState<number | null>(null);
   const [openEvent, setOpenEvent] = useState<string | null>(null);
@@ -222,7 +223,6 @@ export default function HostsSection({ tab: routeTab, navigate }: SectionProps) 
   }, [filter, query]);
   useEffect(() => { void load(); }, [load]);
   const refresh = useCallback(() => { void load(); setVersion((v) => v + 1); }, [load]);
-  const showPrizes = (which: PrizeFilter) => { setPrize(which); setFilter('tournaments'); };
   const closeHost = useCallback(() => setOpenId(null), []);
   const closeEvent = useCallback(() => setOpenEvent(null), []);
   const closeCafe = useCallback(() => setCafe(null), []);
@@ -238,17 +238,17 @@ export default function HostsSection({ tab: routeTab, navigate }: SectionProps) 
 
   return (
     <div className="cx-stack">
-      <PageHeader title="Tournament hosts" description="Esports organizers that run their own tournaments on Hash" actions={<>
+      <PageHeader title={isView(filter) ? VIEWS[filter] : 'Tournament hosts'} description="Esports organizers that run their own tournaments on Hash" actions={<>
         <button className="cx-button ghost" onClick={refresh}><RefreshCcw size={15} /> Refresh</button>
-        {editable ? <button className="cx-button primary" onClick={() => setForm(form ? null : NEW)}><Plus size={15} /> Add host</button> : null}</>} />
+        {editable && !isView(filter) ? <button className="cx-button primary" onClick={() => setForm(form ? null : NEW)}><Plus size={15} /> Add host</button> : null}</>} />
       <Notice tone="bad" onClose={() => setError('')}>{error}</Notice>
       <Notice tone={notice?.tone} onClose={() => setNotice(null)}>{notice?.text}</Notice>
 
       <div className="cx-stat-grid">
-        <StatCard label="To verify" icon={ShieldAlert} tone={counts?.submitted ? 'warn' : 'neutral'} loading={!data} value={counts?.submitted} hint="Applications waiting for Hash" onClick={() => setFilter('submitted')} />
-        <StatCard label="Verified hosts" icon={BadgeCheck} tone="good" loading={!data} value={counts?.verified} hint="Can create tournaments" onClick={() => setFilter('verified')} />
-        <StatCard label="Prizes to pay" icon={Wallet} loading={!data} value={data?.prizes_due} hint="Results out, not marked as paid" onClick={() => showPrizes('due')} />
-        <StatCard label="Prizes overdue" icon={Trophy} tone={data?.prizes_overdue ? 'bad' : 'neutral'} loading={!data} value={data?.prizes_overdue} hint="More than 7 days after the results" onClick={() => showPrizes('overdue')} />
+        <StatCard label="To verify" icon={ShieldAlert} tone={counts?.submitted ? 'warn' : 'neutral'} loading={!data} value={counts?.submitted} hint="Applications waiting for Hash" onClick={() => navigate('hosts', { tab: 'submitted' })} />
+        <StatCard label="Verified hosts" icon={BadgeCheck} tone="good" loading={!data} value={counts?.verified} hint="Can create tournaments" onClick={() => navigate('hosts', { tab: 'verified' })} />
+        <StatCard label="Prizes to pay" icon={Wallet} loading={!data} value={data?.prizes_due} hint="Results out, not marked as paid" onClick={() => navigate('hosts', { tab: 'prizes-due' })} />
+        <StatCard label="Prizes overdue" icon={Trophy} tone={data?.prizes_overdue ? 'bad' : 'neutral'} loading={!data} value={data?.prizes_overdue} hint="More than 7 days after the results" onClick={() => navigate('hosts', { tab: 'overdue' })} />
       </div>
 
       {form ? <form className="cx-card" onSubmit={(e) => { e.preventDefault(); void create(); }}>
@@ -267,11 +267,11 @@ export default function HostsSection({ tab: routeTab, navigate }: SectionProps) 
         <div className="cx-form-actions"><button type="button" className="cx-button ghost" onClick={() => setForm(null)}>Close</button><button className="cx-button primary" disabled={busy}>{busy ? 'Adding…' : 'Add host'}</button></div>
       </form> : null}
 
-      <div className="cx-toolbar">
-        <Segmented label="Filter hosts" value={filter} onChange={(id) => { setPrize(''); setFilter(id); }} options={[{ id: 'all', label: 'All hosts' },
-          ...(Object.keys(STATUS) as HostStatus[]).map((id) => ({ id, label: STATUS[id].label, count: counts?.[id] })), ...VIEWS.map((v) => ({ ...v, count: v.id === 'disputes' ? data?.to_do.disputes : v.id === 'money' ? data?.to_do.refunds : undefined }))]} />
-        {isView(filter) ? null : <div className="cx-toolbar-right"><SearchField value={search} onChange={setSearch} placeholder="Name, city, phone or email" /></div>}
-      </div>
+      {isView(filter) ? null : <div className="cx-toolbar">
+        <Segmented label="Filter hosts" value={filter} onChange={setFilter} options={[{ id: 'all', label: 'All hosts' },
+          ...(Object.keys(STATUS) as HostStatus[]).map((id) => ({ id, label: STATUS[id].label, count: counts?.[id] }))]} />
+        <div className="cx-toolbar-right"><SearchField value={search} onChange={setSearch} placeholder="Name, city, phone or email" /></div>
+      </div>}
 
       {filter === 'money' ? <HostMoney onOpen={setOpenId} /> : filter === 'disputes' ? <HostComplaints onChanged={() => void load()} onHost={setOpenId} onTournament={setOpenEvent} /> : filter === 'settings' ? <HostSettings /> : filter === 'tournaments' ? <AllTournaments key={prize} initialPrize={prize} version={version} onOpen={setOpenEvent} /> : <section className="cx-card flush">
           <div className="cx-table">

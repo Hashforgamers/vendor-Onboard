@@ -1,7 +1,8 @@
 'use client';
 
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { Component, createContext, useContext, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
+import { covers, type Area } from '../lib/areas';
 import { classNames } from './lib';
 
 /* ---------- signed-in member ---------- */
@@ -16,6 +17,7 @@ export type Member = {
   permissions: string[];
   must_change_password: boolean;
   last_login_at?: string | null;
+  areas?: string[] | null;
 };
 
 export const MemberContext = createContext<Member | null>(null);
@@ -25,6 +27,8 @@ export function useMember() {
   return {
     member,
     can: (permission: string) => Boolean(member?.permissions.includes(permission)),
+    /** Whether this member's account covers a vertical. */
+    inArea: (area: Area) => covers(member, area),
   };
 }
 
@@ -113,6 +117,16 @@ export function Notice({ tone = 'info', children, onClose }: { tone?: 'info' | '
       {onClose ? <button type="button" aria-label="Dismiss" onClick={onClose}><X size={14} /></button> : null}
     </div>
   );
+}
+
+/** One broken page must not take the menu down with it. Give it a key per page, so opening another page starts clean. */
+export class PageBoundary extends Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <EmptyState title="This page could not be shown" action={<button type="button" className="cx-button" onClick={() => this.setState({ failed: false })}>Try again</button>}>The server sent something the page did not expect. The other pages still work.</EmptyState>;
+  }
 }
 
 export function EmptyState({ title, children, action }: { title: string; children?: React.ReactNode; action?: React.ReactNode }) {

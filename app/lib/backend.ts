@@ -14,6 +14,8 @@ export type Member = {
   role_label: string;
   permissions: string[];
   must_change_password: boolean;
+  /** null or missing: every vertical (see app/lib/areas.ts). */
+  areas?: string[] | null;
 };
 
 /** Calls an /api/admin route with the server-only key and, when given, the member's session. */

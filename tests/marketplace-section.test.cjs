@@ -19,7 +19,7 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 
 test('every marketplace page is in the Marketplace menu', () => {
   const shell = read('app/_console/shell.tsx');
-  const group = shell.slice(shell.indexOf("label: 'Marketplace',"), shell.indexOf("label: 'Catalog'"));
+  const group = shell.slice(shell.indexOf("label: 'Marketplace',"), shell.indexOf("label: 'Hash Live'"));
   for (const id of ['marketplace', 'marketplace-orders', 'products', 'categories', 'offers', 'reviews', 'delivery', 'partners', 'partner-verification', 'marketplace-reports']) assert.ok(group.includes(`id: '${id}'`), id);
 });
 
@@ -28,7 +28,7 @@ test('viewers only read, operations manage the shop, and courier money needs fin
   let role = 'viewer'; const called = [];
   const mod = load('app/api/marketplace/[...path]/route.ts', {
     process: { env: { MEDUSA_BACKEND_URL: 'https://m.test', MEDUSA_INTERNAL_API_KEY: 'k' } }, Response, fetch: async (url) => { called.push(url); return new Response('{}', { status: 200 }); },
-    require: (name) => (name === 'next/server' ? { NextResponse } : { SESSION_COOKIE: 's', memberForSession: async () => ({ role, role_label: role }) }),
+    require: (name) => (name === 'next/server' ? { NextResponse } : name.endsWith('lib/areas') ? load('app/lib/areas.ts') : { SESSION_COOKIE: 's', memberForSession: async () => ({ role, role_label: role }) }),
   });
   const send = async (method, route, body) => {
     const request = new Request(`https://a.test/api/marketplace/${route}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
