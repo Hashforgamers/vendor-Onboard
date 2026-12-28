@@ -23,8 +23,8 @@ export function waitingForHash(hosts: HostWork | null, refunds: RefundWork | nul
     { label: 'Orders on hold', count: market.orders.on_hold, page: 'marketplace-orders', tab: 'on_hold' },
     { label: 'Partner payouts to send', count: market.payouts_ready.count, amount: rupees(market.payouts_ready.amount_minor / 100), page: 'marketplace-reports', tab: 'payouts-ready' },
     { label: 'Products to review', count: market.products_to_review, page: 'products' },
-    { label: 'Partner bank accounts to check', count: market.banks_to_verify, page: 'partners' },
-    { label: 'Food licences to review', count: market.licences_to_review || 0, page: 'partners' },
+    { label: 'Partner bank accounts to check', count: market.banks_to_verify, page: 'partner-verification' },
+    { label: 'Food licences to review', count: market.licences_to_review || 0, page: 'partner-verification' },
     { label: 'Food licences ending soon', count: market.licences_expiring, page: 'partners' });
   return list.filter((item) => item.count > 0);
 }

@@ -76,7 +76,7 @@ test('the dashboard lists only work that is waiting, and survives a part that di
   const { waitingForHash } = load('app/_console/sections/overview-lib.ts');
   const market = { products_to_review: 0, banks_to_verify: 1, licences_expiring: 0, orders: { cancellation: 2, refund_due: 0, on_hold: 0 }, payouts_ready: { count: 0, amount_minor: 0 } };
   assert.deepEqual(plain(waitingForHash(null, { counts: { hash: { count: 3, amount: 450 } } }, market).map((w) => [w.label, w.count, w.page])),
-    [['Booking refunds to send', 3, 'bookings'], ['Order cancellations to handle', 2, 'marketplace-orders'], ['Partner bank accounts to check', 1, 'partners']]);
+    [['Booking refunds to send', 3, 'bookings'], ['Order cancellations to handle', 2, 'marketplace-orders'], ['Partner bank accounts to check', 1, 'partner-verification']]);
   assert.equal(waitingForHash({ counts: { submitted: 1 }, prizes_overdue: 0 }, null, null).length, 0);
 });
 
@@ -110,4 +110,10 @@ test('a partner licence opens as a PDF, byte for byte, and cannot be posted to',
   assert.deepEqual(called, ['https://m.test/hash-internal/partners/hv_1/licence']);
   assert.equal((await send('POST', ['partners', 'hv_1', 'licence'])).status, 404);
   assert.equal((await send('GET', ['partners', '../orders', 'licence'])).status, 404);
+});
+
+test('partner documents wait for Hash first, then for the partner', () => {
+  const papers = (bank, licence) => terms.papersState({ bank_added: bank > 0, bank_verified: bank > 1, licence: licence ? { status: licence } : null });
+  assert.deepEqual([papers(2), papers(2, 'approved'), papers(2, 'pending'), papers(1), papers(1, 'rejected'), papers(2, 'rejected'), papers(0), papers(0, 'pending')], ['done', 'done', 'review', 'review', 'review', 'partner', 'partner', 'review']);
+  assert.match(read('app/_console/shell.tsx'), /label: 'Marketplace',\s+items: \[[^\]]*id: 'partner-verification'/);
 });
