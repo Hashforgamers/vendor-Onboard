@@ -5,56 +5,89 @@ import dynamic from 'next/dynamic';
 import { FileSignature } from 'lucide-react';
 import Image from 'next/image';
 import {
-  BarChart3, Bell, BookOpenCheck, CalendarDays, HeartHandshake, ChevronDown, ClipboardCheck, Gamepad2, Grid2X2, Handshake, KeyRound, LayoutGrid, LogOut, Mail, Megaphone,
-  Monitor, Package, PackageSearch, ReceiptText, Search, Settings, ShoppingBag, SlidersHorizontal, Star, Store, Tag, TimerReset, Trophy, Truck, Tv, UserRound, WalletCards,
+  BarChart3, Bell, BookOpenCheck, CalendarDays, ChevronDown, ClipboardCheck, Gamepad2, Gavel, Grid2X2, Handshake, HeartHandshake, KeyRound, LayoutGrid, LogOut, Mail, Megaphone, Menu,
+  Monitor, Package, PackageSearch, Percent, Radio, ReceiptText, Search, Settings, ShoppingBag, SlidersHorizontal, Star, Store, Tag, TimerReset, Trophy, Truck, Tv, UserRound, Users, WalletCards,
 } from 'lucide-react';
+import { covers, type Area } from '../lib/areas';
 import { HASH_LOGO_URL, apiRequest, cafeLabel, classNames, registeredName } from './lib';
-import { Member, MemberContext, SkeletonRows, initials, useDebounced } from './ui';
+import { EmptyState, Member, MemberContext, PageBoundary, SkeletonRows, initials, useDebounced } from './ui';
 
 export type SectionId =
-  | 'overview' | 'analytics' | 'cafes' | 'bookings' | 'leads' | 'winback' | 'approval' | 'followups' | 'delay-strikes'
-  | 'hosts'
+  | 'overview' | 'analytics' | 'hash-offers' | 'team'
+  | 'cafes-overview' | 'cafes' | 'bookings' | 'leads' | 'winback' | 'approval' | 'followups' | 'delay-strikes'
+  | 'hosts' | 'streaming'
   | 'payments' | 'plans'
   | 'marketplace' | 'categories' | 'reviews' | 'offers' | 'delivery'
   | 'marketplace-orders' | 'products' | 'partners' | 'partner-verification' | 'marketplace-reports' | 'games'
   | 'whatsapp' | 'newsletter' | 'notification-context'
   | 'kiosk' | 'tv-releases' | 'settings' | 'contracts';
 
-type NavItem = { id: SectionId; label: string; icon: React.ComponentType<{ size?: number }>; keywords?: string };
+/** `tab` opens one view of a page as its own menu entry; `tabs` are other views it also stands for. */
+type NavItem = { id: SectionId; label: string; icon: React.ComponentType<{ size?: number }>; keywords?: string; tab?: string; tabs?: string[] };
+export type Vertical = 'home' | Area;
+type NavGroup = { vertical: Vertical; label: string; items: NavItem[] };
 
-export const navGroups: Array<{ label: string; items: NavItem[] }> = [
-  { label: '', items: [
-    { id: 'overview', label: 'Dashboard', icon: Grid2X2, keywords: 'home overview command center' },
+/** The rail on the left: one entry per business, then its pages next to it. */
+export const VERTICALS: Array<{ id: Vertical; label: string; icon: React.ComponentType<{ size?: number }> }> = [
+  { id: 'home', label: 'All of Hash', icon: Grid2X2 },
+  { id: 'cafes', label: 'Cafes', icon: Store },
+  { id: 'tournaments', label: 'Tournaments', icon: Trophy },
+  { id: 'marketplace', label: 'Marketplace', icon: ShoppingBag },
+  { id: 'streaming', label: 'Streaming', icon: Radio },
+  { id: 'platform', label: 'Platform', icon: SlidersHorizontal },
+];
+
+export const navGroups: NavGroup[] = [
+  { vertical: 'home', label: 'Overview', items: [
+    { id: 'overview', label: 'Dashboard', icon: Grid2X2, keywords: 'home overview command center all verticals' },
     { id: 'analytics', label: 'Analytics', icon: BarChart3, keywords: 'reports retool growth revenue mau retention cohorts transactions' },
     { id: 'contracts', label: 'Contracts', icon: FileSignature, keywords: 'agreement e-sign digital signature partner cloud gaming anygame template draft deal legal' },
   ] },
+  { vertical: 'home', label: 'Run by Hash', items: [
+    { id: 'hash-offers', label: 'Offers', icon: Percent, keywords: 'discount campaign cafe booking app marketplace coupon voucher gamer promotion hash' },
+  ] },
+  { vertical: 'home', label: 'Hash team', items: [
+    { id: 'team', label: 'Team access', icon: Users, keywords: 'members roles permissions verticals invite password' },
+    { id: 'settings', label: 'Settings', icon: Settings, keywords: 'account email templates system emails sender deliverability audit password security' },
+  ] },
   {
-    label: 'Cafes',
+    vertical: 'cafes', label: 'Cafes',
     items: [
+      { id: 'cafes-overview', label: 'Cafes overview', icon: LayoutGrid, keywords: 'onboarding pipeline registered health' },
       { id: 'cafes', label: 'All cafes', icon: Store, keywords: 'onboarded registry vendors subscription plan next payment' },
       { id: 'bookings', label: 'Bookings and refunds', icon: CalendarDays, keywords: 'slots reservations gamer player discard cancel money back razorpay' },
-      { id: 'leads', label: 'Onboarding leads', icon: UserRound, keywords: 'pipeline signups funnel' },
-      { id: 'winback', label: 'Win-back', icon: HeartHandshake, keywords: 'churned lost hidden comeback reactivate offer retention' },
-      { id: 'approval', label: 'Verification', icon: ClipboardCheck, keywords: 'documents approval kyc review' },
-      { id: 'followups', label: 'Follow-ups', icon: BookOpenCheck, keywords: 'tasks reminders chase' },
       { id: 'delay-strikes', label: 'Delay strikes', icon: TimerReset, keywords: 'session overstay push next gamer late booking strike forgive' },
     ],
   },
   {
-    label: 'Tournaments',
+    vertical: 'cafes', label: 'Onboarding',
     items: [
-      { id: 'hosts', label: 'Tournament hosts', icon: Trophy, keywords: 'esports organizers organisers verify prizes partner events all tournaments complaints disputes cafe' },
+      { id: 'leads', label: 'Onboarding leads', icon: UserRound, keywords: 'pipeline signups funnel' },
+      { id: 'approval', label: 'Verification', icon: ClipboardCheck, keywords: 'documents approval kyc review' },
+      { id: 'followups', label: 'Follow-ups', icon: BookOpenCheck, keywords: 'tasks reminders chase' },
+      { id: 'winback', label: 'Win-back', icon: HeartHandshake, keywords: 'churned lost hidden comeback reactivate offer retention' },
     ],
   },
   {
-    label: 'Revenue',
+    vertical: 'cafes', label: 'Money and catalog',
     items: [
       { id: 'payments', label: 'Payouts & invoices', icon: WalletCards, keywords: 'eod settlements utr fees invoice' },
       { id: 'plans', label: 'Plans', icon: SlidersHorizontal, keywords: 'packages pricing' },
+      { id: 'games', label: 'Games', icon: Gamepad2 },
     ],
   },
   {
-    label: 'Marketplace',
+    vertical: 'tournaments', label: 'Tournaments',
+    items: [
+      { id: 'hosts', label: 'Tournament hosts', icon: Trophy, keywords: 'esports organizers organisers verify partner' },
+      { id: 'hosts', tab: 'tournaments', tabs: ['overdue', 'prizes-due'], label: 'All tournaments', icon: CalendarDays, keywords: 'events prizes overdue cafe' },
+      { id: 'hosts', tab: 'disputes', label: 'Complaints', icon: Gavel, keywords: 'disputes tournaments' },
+      { id: 'hosts', tab: 'money', label: 'Tournament money', icon: WalletCards, keywords: 'fees refunds prizes hosts' },
+      { id: 'hosts', tab: 'settings', label: 'Prices and rules', icon: SlidersHorizontal, keywords: 'tournament fees esports games settings' },
+    ],
+  },
+  {
+    vertical: 'marketplace', label: 'Marketplace',
     items: [
       { id: 'marketplace', label: 'Marketplace overview', icon: LayoutGrid, keywords: 'dashboard pipeline to do sales shop' },
       { id: 'marketplace-orders', label: 'Marketplace orders', icon: ShoppingBag, keywords: 'delivery tracking cancel refund payout utr customer shipping' },
@@ -68,9 +101,18 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
       { id: 'marketplace-reports', label: 'Marketplace reports', icon: ReceiptText, keywords: 'transaction settlement report b2b b2c orders utr commission shipping quotation delhivery rate' },
     ],
   },
-  { label: 'Catalog', items: [{ id: 'games', label: 'Games', icon: Gamepad2 }] },
   {
-    label: 'Engagement',
+    vertical: 'streaming', label: 'Hash Live',
+    items: [
+      { id: 'streaming', label: 'Live now', icon: Radio, keywords: 'hash live streams youtube viewers end stream chat' },
+      { id: 'streaming', tab: 'scheduled', label: 'Scheduled', icon: CalendarDays, keywords: 'upcoming streams' },
+      { id: 'streaming', tab: 'replays', label: 'Past streams', icon: Tv, keywords: 'replays recordings remove hide' },
+      { id: 'streaming', tab: 'streamers', label: 'Streamers', icon: UserRound, keywords: 'hosts followers block unblock' },
+      { id: 'streaming', tab: 'rules', label: 'Streaming rules', icon: SlidersHorizontal, keywords: 'settings go live off blocked words hours moderation' },
+    ],
+  },
+  {
+    vertical: 'platform', label: 'Messages',
     items: [
       { id: 'whatsapp', label: 'WhatsApp', icon: Mail },
       { id: 'newsletter', label: 'Newsletter', icon: Megaphone, keywords: 'email broadcast owners' },
@@ -78,17 +120,16 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
     ],
   },
   {
-    label: 'Platform',
+    vertical: 'platform', label: 'Apps in cafes',
     items: [
       { id: 'kiosk', label: 'Kiosk releases', icon: Monitor },
-      { id: 'tv-releases', label: 'TV app releases', icon: Tv, keywords: 'ps tv android apk console lock update version' },
-      { id: 'settings', label: 'Settings', icon: Settings, keywords: 'team roles email templates system emails sender deliverability audit password security' },
+      { id: 'tv-releases', label: 'TV app releases', icon: Tv, keywords: 'ps tv android google play store apk console lock update version' },
     ],
   },
 ];
 
-/** The permission a role needs to change things on each page (see Settings > Team & roles).
- * Pages left out are read-only (Analytics) or mix several permissions (Dashboard, Bookings, Marketplace orders, Delivery, Settings). */
+/** The permission a role needs to change things on each page (see Team access).
+ * Pages left out are read-only (Analytics) or mix several permissions (Dashboard, Offers, Bookings, Streaming, Marketplace orders, Delivery, Settings). */
 export const SECTION_WRITE_PERMISSION: Partial<Record<string, string>> = {
   cafes: 'cafes.write', leads: 'cafes.write', winback: 'cafes.write', approval: 'cafes.write', followups: 'cafes.write', 'delay-strikes': 'cafes.write',
   hosts: 'cafes.write', contracts: 'cafes.write',
@@ -98,8 +139,24 @@ export const SECTION_WRITE_PERMISSION: Partial<Record<string, string>> = {
   'tv-releases': 'settings.write',
 };
 
-export const navItems = navGroups.flatMap((group) => group.items.map((item) => ({ ...item, group: group.label })));
+export const navItems = navGroups.flatMap((group) => group.items.map((item) => ({ ...item, vertical: group.vertical, group: group.label })));
+type NavEntry = (typeof navItems)[number];
 const SECTION_IDS = new Set<string>(navItems.map((item) => item.id));
+
+// Pages under All of Hash that belong to one vertical or need a permission. The rest there is for everyone.
+const NEEDS: Partial<Record<SectionId, (member: Member) => boolean>> = {
+  analytics: (m) => covers(m, 'cafes'),
+  'hash-offers': (m) => covers(m, 'cafes') || covers(m, 'marketplace'),
+  team: (m) => m.permissions.includes('team.manage'),
+};
+export function canOpen(member: Member, item: { id: SectionId; vertical: Vertical }) {
+  return item.vertical === 'home' ? NEEDS[item.id]?.(member) ?? true : covers(member, item.vertical);
+}
+/** The menu entry for an address: the one for its tab, or else the page's own entry. */
+export function entryFor(id: SectionId, tab: string | null): NavEntry {
+  const own = navItems.filter((item) => item.id === id);
+  return own.find((item) => tab && (item.tab === tab || item.tabs?.includes(tab))) || own.find((item) => !item.tab) || navItems[0];
+}
 // Old links keep working.
 const ALIASES: Record<string, SectionId> = { 'win-back': 'winback', payouts: 'payments', verification: 'approval', 'cafe-payouts': 'payments', subscriptions: 'cafes', orders: 'marketplace-orders' };
 
@@ -108,6 +165,10 @@ const loading = () => <div className="cx-section-loading"><SkeletonRows rows={5}
 const sections: Record<SectionId, React.ComponentType<SectionProps>> = {
   overview: dynamic(() => import('./sections/overview'), { loading }),
   analytics: dynamic(() => import('./sections/analytics'), { loading }),
+  'hash-offers': dynamic(() => import('./sections/hash-offers'), { loading }),
+  team: dynamic(() => import('./sections/team'), { loading }),
+  'cafes-overview': dynamic(() => import('./sections/cafes-overview'), { loading }),
+  streaming: dynamic(() => import('./sections/streaming'), { loading }),
   cafes: dynamic(() => import('./sections/cafes'), { loading }),
   bookings: dynamic(() => import('./sections/bookings'), { loading }),
   leads: dynamic(() => import('./sections/leads'), { loading }),
@@ -209,7 +270,6 @@ export default function ConsoleShell() {
     window.location.href = '/login';
   };
 
-  const current = navItems.find((item) => item.id === route.id) || navItems[0];
   const Section = sections[route.id];
 
   if (authError) {
@@ -219,45 +279,60 @@ export default function ConsoleShell() {
     return <div className="cx-fullscreen-message"><Image src={HASH_LOGO_URL} alt="" width={44} height={44} unoptimized className="cx-pulse" /><p>Opening the Hash console…</p></div>;
   }
 
+  const current = entryFor(route.id, route.tab);
+  const vertical = VERTICALS.find((v) => v.id === current.vertical) || VERTICALS[0];
+  const verticals = VERTICALS.filter((v) => v.id === 'home' || covers(member, v.id));
+  // Opening a vertical goes to its first page this member can open.
+  const openVertical = (id: Vertical) => { const first = navItems.find((item) => item.vertical === id && canOpen(member, item)); if (first) navigate(first.id, { tab: first.tab }); };
+
   return (
     <MemberContext.Provider value={member}>
       <div className={classNames('cx-shell', mobileNav && 'nav-open')}>
         <aside className="cx-sidebar">
-          <div className="cx-brand">
-            <Image src={HASH_LOGO_URL} alt="Hash for Gamers" width={34} height={34} unoptimized priority />
-            <div><strong>Hash</strong><span>Super admin</span></div>
-          </div>
-          <button type="button" className="cx-palette-trigger" onClick={() => setPaletteOpen(true)}>
-            <Search size={15} /><span>Search or jump to…</span><kbd>⌘K</kbd>
-          </button>
-          <nav className="cx-nav" aria-label="Console sections">
-            {navGroups.map((group) => (
-              <div key={group.label || 'home'} className="cx-nav-group">
-                {group.label ? <span className="cx-nav-label">{group.label}</span> : null}
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button key={item.id} type="button" className={classNames('cx-nav-item', route.id === item.id && 'active')} aria-current={route.id === item.id ? 'page' : undefined} onClick={() => navigate(item.id)}>
-                      <Icon size={17} /><span>{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
+          <nav className="cx-rail" aria-label="Verticals">
+            <Image src={HASH_LOGO_URL} alt="Hash for Gamers" width={36} height={36} unoptimized priority />
+            {verticals.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button key={item.id} type="button" className={classNames(`v-${item.id}`, item.id === vertical.id && 'active')} aria-current={item.id === vertical.id ? 'true' : undefined} onClick={() => openVertical(item.id)}>
+                  <i><Icon size={19} /></i><span>{item.label}</span>
+                </button>
+              );
+            })}
           </nav>
-          <div className="cx-sidebar-foot">
-            <span className="cx-env-dot" /> hfg-onboard connected
-          </div>
+          <nav className={`cx-panel v-${vertical.id}`} aria-label={`${vertical.label} pages`}>
+            <h2>{vertical.label}</h2>
+            {navGroups.filter((group) => group.vertical === vertical.id).map((group) => {
+              const items = group.items.filter((item) => canOpen(member, { id: item.id, vertical: group.vertical }));
+              return items.length ? (
+                <div key={group.label} className="cx-nav-group">
+                  {group.label !== vertical.label ? <span className="cx-nav-label">{group.label}</span> : null}
+                  {items.map((item) => {
+                    const Icon = item.icon;
+                    const active = current.id === item.id && current.tab === item.tab;
+                    return (
+                      <button key={`${item.id}:${item.tab || ''}`} type="button" className={classNames('cx-nav-item', active && 'active')} aria-current={active ? 'page' : undefined} onClick={() => navigate(item.id, { tab: item.tab })}>
+                        <Icon size={17} /><span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null;
+            })}
+          </nav>
         </aside>
         <div className="cx-scrim" onClick={() => setMobileNav(false)} />
 
         <div className="cx-main">
           <header className="cx-topbar">
-            <button type="button" className="cx-icon-button cx-mobile-only" aria-label="Open menu" onClick={() => setMobileNav(true)}><Grid2X2 size={18} /></button>
+            <button type="button" className="cx-icon-button cx-mobile-only" aria-label="Open menu" onClick={() => setMobileNav(true)}><Menu size={18} /></button>
             <div className="cx-breadcrumb">
-              {current.group ? <><span>{current.group}</span><i>/</i></> : null}
+              <button type="button" onClick={() => openVertical(vertical.id)}>{vertical.label}</button><i>/</i>
               <strong>{current.label}</strong>
             </div>
+            <button type="button" className="cx-palette-trigger" onClick={() => setPaletteOpen(true)}>
+              <Search size={15} /><span>Search or jump to…</span><kbd>⌘K</kbd>
+            </button>
             <div className="cx-topbar-right">
               {member.role === 'viewer' || (SECTION_WRITE_PERMISSION[current.id] && !member.permissions.includes(SECTION_WRITE_PERMISSION[current.id] as string))
                 ? <span className="cx-pill tone-neutral" title={`Your role (${member.role_label}) can view this page but not change it.`}>View only</span> : null}
@@ -279,41 +354,46 @@ export default function ConsoleShell() {
             </div>
           </header>
           <main className="cx-content" key={route.id}>
-            <Section key={`${route.id}:${route.tab || ''}:${route.vendorId || ''}`} navigate={navigate} openVendorId={route.vendorId} tab={route.tab} />
+            {canOpen(member, current)
+              ? <PageBoundary key={`${route.id}:${route.tab || ''}:${route.vendorId || ''}`}><Section navigate={navigate} openVendorId={route.vendorId} tab={route.tab} /></PageBoundary>
+              : <EmptyState title="Your account doesn’t cover this page">Ask an owner to add {current.vertical === 'home' ? 'it' : vertical.label} for you in Team access.</EmptyState>}
           </main>
         </div>
-        {paletteOpen ? <CommandPalette onClose={() => setPaletteOpen(false)} navigate={navigate} /> : null}
+        {paletteOpen ? <CommandPalette member={member} onClose={() => setPaletteOpen(false)} navigate={navigate} /> : null}
         {member.must_change_password ? <ForcePasswordChange onDone={(next) => setMember(next)} member={member} /> : null}
       </div>
     </MemberContext.Provider>
   );
 }
 
+const verticalLabel = (id: Vertical) => VERTICALS.find((v) => v.id === id)?.label || '';
+
 type CafeHit = { vendor_id: number; cafe_name: string; display_name?: string | null; owner_name: string; status: string };
 
-function CommandPalette({ onClose, navigate }: { onClose: () => void; navigate: SectionProps['navigate'] }) {
+function CommandPalette({ member, onClose, navigate }: { member: Member; onClose: () => void; navigate: SectionProps['navigate'] }) {
   const [query, setQuery] = useState('');
   const [cafes, setCafes] = useState<CafeHit[]>([]);
   const [cursor, setCursor] = useState(0);
   const debounced = useDebounced(query.trim(), 250);
+  const findsCafes = covers(member, 'cafes');
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => { input.current?.focus(); }, []);
   useEffect(() => {
-    if (debounced.length < 2) { setCafes([]); return; }
+    if (debounced.length < 2 || !findsCafes) { setCafes([]); return; }
     let alive = true;
     apiRequest<{ vendors: CafeHit[] }>(`admin/vendors?lite=1&per_page=6&search=${encodeURIComponent(debounced)}`)
       .then((data) => { if (alive) setCafes(data.vendors || []); })
       .catch(() => { if (alive) setCafes([]); });
     return () => { alive = false; };
-  }, [debounced]);
+  }, [debounced, findsCafes]);
 
   const sectionHits = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return navItems.filter((item) => !q || `${item.label} ${item.group} ${item.keywords || ''}`.toLowerCase().includes(q)).slice(0, 8);
-  }, [query]);
+    return navItems.filter((item) => canOpen(member, item) && (!q || `${item.label} ${verticalLabel(item.vertical)} ${item.group} ${item.keywords || ''}`.toLowerCase().includes(q))).slice(0, 8);
+  }, [query, member]);
   const results = [
-    ...sectionHits.map((item) => ({ key: `s-${item.id}`, label: item.label, meta: item.group || 'Home', run: () => navigate(item.id) })),
+    ...sectionHits.map((item) => ({ key: `s-${item.id}-${item.tab || ''}`, label: item.label, meta: verticalLabel(item.vertical), run: () => navigate(item.id, { tab: item.tab }) })),
     ...cafes.map((cafe) => ({ key: `c-${cafe.vendor_id}`, label: cafeLabel(cafe), meta: `Cafe #${cafe.vendor_id}${registeredName(cafe) ? ` · ${registeredName(cafe)}` : ''} · ${cafe.owner_name || ''} · ${cafe.status.replaceAll('_', ' ')}`, run: () => navigate('cafes', { vendorId: cafe.vendor_id }) })),
   ];
 
@@ -324,7 +404,7 @@ function CommandPalette({ onClose, navigate }: { onClose: () => void; navigate: 
       <div className="cx-palette" role="dialog" aria-label="Search" onClick={(e) => e.stopPropagation()}>
         <div className="cx-palette-input">
           <Search size={17} />
-          <input ref={input} value={query} placeholder="Jump to a section or find a cafe by name, owner, phone or ID…"
+          <input ref={input} value={query} placeholder={findsCafes ? 'Jump to a page or find a cafe by name, owner, phone or ID…' : 'Jump to a page…'}
             onChange={(e) => { setQuery(e.target.value); setCursor(0); }}
             onKeyDown={(e) => {
               if (e.key === 'Escape') onClose();
@@ -341,7 +421,7 @@ function CommandPalette({ onClose, navigate }: { onClose: () => void; navigate: 
             </button>
           ))}
           {!results.length ? <p className="cx-muted">Nothing matches “{query}”.</p> : null}
-          {debounced.length >= 2 && !cafes.length ? <p className="cx-muted small">No cafes match yet.</p> : null}
+          {findsCafes && debounced.length >= 2 && !cafes.length ? <p className="cx-muted small">No cafes match yet.</p> : null}
         </div>
       </div>
     </div>

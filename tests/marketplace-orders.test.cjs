@@ -22,7 +22,7 @@ test('each role can post only its own marketplace changes', async () => {
   let role = 'viewer';
   const mod = load('app/api/marketplace/[...path]/route.ts', {
     process: { env: { MEDUSA_BACKEND_URL: 'https://m.test', MEDUSA_INTERNAL_API_KEY: 'k' } }, Response, fetch: async () => new Response('{}', { status: 200 }),
-    require: (name) => (name === 'next/server' ? { NextResponse } : { SESSION_COOKIE: 's', memberForSession: async () => ({ role, role_label: role, email: 'a@example.test' }) }),
+    require: (name) => (name === 'next/server' ? { NextResponse } : name.endsWith('lib/areas') ? load('app/lib/areas.ts') : { SESSION_COOKIE: 's', memberForSession: async () => ({ role, role_label: role, email: 'a@example.test' }) }),
   });
   const post = async (route, body, headers = {}) => {
     const request = new Request(`https://a.test/api/marketplace/${route}`, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body), headers });
@@ -77,7 +77,10 @@ test('the dashboard lists only work that is waiting, and survives a part that di
   const market = { products_to_review: 0, banks_to_verify: 1, licences_expiring: 0, orders: { cancellation: 2, refund_due: 0, on_hold: 0 }, payouts_ready: { count: 0, amount_minor: 0 } };
   assert.deepEqual(plain(waitingForHash(null, { counts: { hash: { count: 3, amount: 450 } } }, market).map((w) => [w.label, w.count, w.page])),
     [['Booking refunds to send', 3, 'bookings'], ['Order cancellations to handle', 2, 'marketplace-orders'], ['Partner bank accounts to check', 1, 'partner-verification']]);
-  assert.equal(waitingForHash({ counts: { submitted: 1 }, prizes_overdue: 0 }, null, null).length, 0);
+  assert.equal(waitingForHash({ counts: { submitted: 0 }, prizes_overdue: 0 }, null, null).length, 0);
+  // Money and complaints come first, whatever part of Hash they are from.
+  assert.deepEqual(plain(waitingForHash({ counts: { submitted: 1 }, prizes_overdue: 2 }, null, null, { documents: { cafes_to_review: 4 }, followups: { overdue: 0 } }).map((w) => [w.page, w.tab, w.count])),
+    [['hosts', 'overdue', 2], ['approval', null, 4], ['hosts', 'submitted', 1]]);
 });
 
 test('the new pages are in the menu and money buttons need money.write', () => {
@@ -97,7 +100,7 @@ test('a partner licence opens as a PDF, byte for byte, and cannot be posted to',
   const mod = load('app/api/marketplace/[...path]/route.ts', {
     process: { env: { MEDUSA_BACKEND_URL: 'https://m.test', MEDUSA_INTERNAL_API_KEY: 'k' } }, Response,
     fetch: async (url) => { called.push(url); return new Response(pdf, { status: 200, headers: { 'content-type': 'application/pdf' } }); },
-    require: (name) => (name === 'next/server' ? { NextResponse } : { SESSION_COOKIE: 's', memberForSession: async () => ({ role: 'viewer', role_label: 'viewer' }) }),
+    require: (name) => (name === 'next/server' ? { NextResponse } : name.endsWith('lib/areas') ? load('app/lib/areas.ts') : { SESSION_COOKIE: 's', memberForSession: async () => ({ role: 'viewer', role_label: 'viewer' }) }),
   });
   const send = (method, path) => {
     const request = new Request(`https://a.test/api/marketplace/${path.join('/')}`, { method, ...(method === 'POST' ? { body: '{}' } : {}) });

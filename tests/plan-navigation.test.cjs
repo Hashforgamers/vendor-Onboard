@@ -12,7 +12,7 @@ test('every section is in the grouped sidebar, lazy-loaded, and old links still 
  assert.match(shell,/payouts: 'payments'/);
  // Cafe subscriptions was removed: each cafe's plan is in All cafes.
  assert.match(shell,/subscriptions: 'cafes'/);assert.doesNotMatch(groups,/id: 'subscriptions'/);
- assert.match(declaration(shell,'ConsoleShell'),/navGroups\.map/);
+ assert.match(declaration(shell,'ConsoleShell'),/navGroups\.filter\([^\n]*\)\.map/);
 });
 
 test('no screen loads every cafe up front',()=>{

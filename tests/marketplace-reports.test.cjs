@@ -18,7 +18,7 @@ test('payout status follows holds, recoveries and payments in that order',()=>{
 test('reports are read only, and a viewer can ask for a price but not approve products',async()=>{
  const calls=[];class NextResponse extends Response{static json(b,i){return new NextResponse(JSON.stringify(b),i)}}
  const mod=load('app/api/marketplace/[...path]/route.ts',{process:{env:{MEDUSA_BACKEND_URL:'https://m.test',MEDUSA_INTERNAL_API_KEY:'k'}},Response,fetch:async(u,o)=>{calls.push([u,o]);return new Response('{}',{status:200})},
-  require:(n)=>n==='next/server'?{NextResponse}:n.endsWith('lib/backend')?{SESSION_COOKIE:'s',memberForSession:async()=>({role:'viewer',role_label:'Viewer',email:'v@x'})}:require(n)});
+  require:(n)=>n==='next/server'?{NextResponse}:n.endsWith('lib/areas')?load('app/lib/areas.ts',{}):n.endsWith('lib/backend')?{SESSION_COOKIE:'s',memberForSession:async()=>({role:'viewer',role_label:'Viewer',email:'v@x'})}:require(n)});
  const run=(method,p,q='')=>{const r=new Request('https://a.test/api/marketplace/'+p+q,{method,...(method==='POST'?{body:'{}'}:{})});r.cookies={get:()=>({value:'1'})};return mod[method](r,{params:Promise.resolve({path:p.split('/')})})};
  assert.equal((await run('GET','reports','?view=payouts&channel=b2b')).status,200);assert.equal(calls[0][0],'https://m.test/hash-internal/reports?view=payouts&channel=b2b');
  assert.equal((await run('POST','reports')).status,404);assert.equal((await run('POST','shipping-quote')).status,200);assert.equal((await run('POST','products')).status,403);

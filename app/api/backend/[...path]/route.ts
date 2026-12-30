@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE, backendBase, clientIp, memberForSession } from "../../../lib/backend";
+import { covers } from "../../../lib/areas";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,11 @@ async function proxy(request: NextRequest, pathSegments: string[]): Promise<Next
   if (!isAdmin || isWhatsApp) {
     const member = await memberForSession(session);
     if (!member) return NextResponse.json({ code: "session_expired", error: "Your session has ended. Sign in again." }, { status: 401 });
+    // Members limited to some verticals: WhatsApp is Platform, partners and products are Marketplace, the rest is Cafes.
+    const area = isWhatsApp ? "platform" : ["collaborators", "products"].includes(pathSegments[0]) ? "marketplace" : "cafes";
+    if (!covers(member, area)) {
+      return NextResponse.json({ code: "area_forbidden", error: "Your account doesn't cover this part of the console. Ask an owner to add it." }, { status: 403 });
+    }
     const writers = isWhatsApp ? SETTINGS_WRITERS : CATALOG_WRITERS;
     if (!READ_METHODS.includes(method) && !writers.includes(member.role) && !(isWhatsApp && pathSegments[2] === "validate")) {
       return NextResponse.json({ code: "forbidden", error: `Your role (${member.role_label}) can't make this change. Ask an owner or admin.` }, { status: 403 });
