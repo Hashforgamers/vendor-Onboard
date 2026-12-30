@@ -51,6 +51,13 @@ you become the first owner.
 `#cafes?cafe=42&tab=documents`), `ui.tsx` (shared components) and one lazily loaded file per section in
 `sections/`. Lists load from the server 25 rows at a time.
 
+## Contracts
+
+`#contracts` makes agreements for any vertical from a template: a form, clauses with `{{field}}` markers and schedules, all
+editable per contract. Drafts, e-signing and PDFs come from hash-medusa (`/hash-internal/agreements`), with the same
+`MEDUSA_BACKEND_URL` and `MEDUSA_INTERNAL_API_KEY` as the marketplace pages. Only an owner or admin can sign for Hash.
+Marketplace partner contracts stay on the Partners page, because signing one also creates the partner's login.
+
 ## Local Run
 
 ```bash
