@@ -23,9 +23,9 @@ export const blankDetails = (): ContractDetails => ({
 });
 
 export type TeamMember = { id: string; name: string; title: string; email: string; phone: string; is_signatory: boolean; active: boolean };
-type Signature = { name: string; title?: string; email: string; at: string; ip?: string | null };
-type FollowUp = { id: string; at: string; by: string; note: string; channel: string; next_at?: string | null };
-type ContractEvent = { type: string; by: string; at: string; to?: string[]; cc?: string[]; error?: string };
+export type Signature = { name: string; title?: string; email: string; at: string; ip?: string | null };
+export type FollowUp = { id: string; at: string; by: string; note: string; channel: string; next_at?: string | null };
+export type ContractEvent = { type: string; by: string; at: string; to?: string[]; cc?: string[]; error?: string };
 type OnboardResult = { contract: Contract; vendor_id: string; email: string; portal_url: string; mail: { to: string[]; error?: string }; temporary_password?: string };
 export type Contract = {
   id: string; reference: string; vendor_id: string | null; vendor_name?: string | null; status: 'draft' | 'sent' | 'negotiating' | 'agreed' | 'awaiting_partner' | 'signed' | 'cancelled';
@@ -61,8 +61,8 @@ export function detailsFromPartner(p: PartnerOption): ContractDetails {
   };
 }
 
-const STATUS_LABEL: Record<Contract['status'], string> = { draft: 'Draft', sent: 'Draft sent', negotiating: 'In follow-up', agreed: 'Agreed', awaiting_partner: 'Awaiting partner signature', signed: 'Signed', cancelled: 'Cancelled' };
-const STATUS_TONE: Record<Contract['status'], string> = { draft: 'warn', sent: 'warn', negotiating: 'warn', agreed: 'good', awaiting_partner: 'warn', signed: 'good', cancelled: 'bad' };
+export const STATUS_LABEL: Record<Contract['status'], string> = { draft: 'Draft', sent: 'Draft sent', negotiating: 'In follow-up', agreed: 'Agreed', awaiting_partner: 'Awaiting partner signature', signed: 'Signed', cancelled: 'Cancelled' };
+export const STATUS_TONE: Record<Contract['status'], string> = { draft: 'warn', sent: 'warn', negotiating: 'warn', agreed: 'good', awaiting_partner: 'warn', signed: 'good', cancelled: 'bad' };
 const fmt = (iso?: string | null, time = false) => (iso ? new Date(iso).toLocaleString('en-IN', time ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -414,9 +414,9 @@ function ContractDrawer({ contract, seed, partners, team, mailReady, canWrite, o
   );
 }
 
-const EVENT_LABEL: Record<string, string> = { created: 'Draft created', draft_emailed: 'Draft emailed', status_agreed: 'Marked agreed', status_negotiating: 'Back to follow-up', status_cancelled: 'Cancelled', hash_signed: 'Signed for Hash', sign_request_emailed: 'Signing link emailed', link_reissued: 'New signing link', otp_sent: 'Partner requested code', partner_signed: 'Partner signed', signed_copy_emailed: 'Signed copy emailed', onboarding_started: 'Onboarding started', onboarded: 'Onboarded to marketplace', onboarding_failed: 'Onboarding failed', login_emailed: 'Login emailed to partner' };
+export const EVENT_LABEL: Record<string, string> = { created: 'Draft created', draft_emailed: 'Draft emailed', status_agreed: 'Marked agreed', status_negotiating: 'Back to follow-up', status_cancelled: 'Cancelled', hash_signed: 'Signed for Hash', sign_request_emailed: 'Signing link emailed', link_reissued: 'New signing link', otp_sent: 'Partner requested code', partner_signed: 'Partner signed', signed_copy_emailed: 'Signed copy emailed', onboarding_started: 'Onboarding started', onboarded: 'Onboarded to marketplace', onboarding_failed: 'Onboarding failed', login_emailed: 'Login emailed to partner' };
 
-function EmailList({ label, hint, placeholder, values, exclude = '', disabled, onChange }: { label: string; hint?: string; placeholder: string; values: string[]; exclude?: string; disabled: boolean; onChange: (list: string[]) => void }) {
+export function EmailList({ label, hint, placeholder, values, exclude = '', disabled, onChange }: { label: string; hint?: string; placeholder: string; values: string[]; exclude?: string; disabled: boolean; onChange: (list: string[]) => void }) {
   const [text, setText] = useState('');
   const [bad, setBad] = useState('');
   const add = (raw: string) => {
@@ -442,7 +442,7 @@ function EmailList({ label, hint, placeholder, values, exclude = '', disabled, o
   );
 }
 
-function SignatureCard({ label, sig, pending }: { label: string; sig?: Signature | null; pending?: string }) {
+export function SignatureCard({ label, sig, pending }: { label: string; sig?: Signature | null; pending?: string }) {
   return (
     <div className={`sig-card ${sig ? 'done' : ''}`}>
       <small>{label}</small>

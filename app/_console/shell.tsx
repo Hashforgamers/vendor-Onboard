@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import { FileSignature } from 'lucide-react';
 import Image from 'next/image';
 import {
   BarChart3, Bell, BookOpenCheck, CalendarDays, HeartHandshake, ChevronDown, ClipboardCheck, Gamepad2, Grid2X2, Handshake, KeyRound, LayoutGrid, LogOut, Mail, Megaphone,
@@ -17,7 +18,7 @@ export type SectionId =
   | 'marketplace' | 'categories' | 'reviews' | 'offers' | 'delivery'
   | 'marketplace-orders' | 'products' | 'partners' | 'partner-verification' | 'marketplace-reports' | 'games'
   | 'whatsapp' | 'newsletter' | 'notification-context'
-  | 'kiosk' | 'tv-releases' | 'settings';
+  | 'kiosk' | 'tv-releases' | 'settings' | 'contracts';
 
 type NavItem = { id: SectionId; label: string; icon: React.ComponentType<{ size?: number }>; keywords?: string };
 
@@ -25,6 +26,7 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
   { label: '', items: [
     { id: 'overview', label: 'Dashboard', icon: Grid2X2, keywords: 'home overview command center' },
     { id: 'analytics', label: 'Analytics', icon: BarChart3, keywords: 'reports retool growth revenue mau retention cohorts transactions' },
+    { id: 'contracts', label: 'Contracts', icon: FileSignature, keywords: 'agreement e-sign digital signature partner cloud gaming anygame template draft deal legal' },
   ] },
   {
     label: 'Cafes',
@@ -89,7 +91,7 @@ export const navGroups: Array<{ label: string; items: NavItem[] }> = [
  * Pages left out are read-only (Analytics) or mix several permissions (Dashboard, Bookings, Marketplace orders, Delivery, Settings). */
 export const SECTION_WRITE_PERMISSION: Partial<Record<string, string>> = {
   cafes: 'cafes.write', leads: 'cafes.write', winback: 'cafes.write', approval: 'cafes.write', followups: 'cafes.write', 'delay-strikes': 'cafes.write',
-  hosts: 'cafes.write',
+  hosts: 'cafes.write', contracts: 'cafes.write',
   payments: 'money.write', plans: 'money.write',
   games: 'cafes.write', partners: 'cafes.write', products: 'cafes.write', categories: 'cafes.write', offers: 'cafes.write', reviews: 'cafes.write',
   whatsapp: 'settings.write', newsletter: 'settings.write', 'notification-context': 'settings.write', kiosk: 'settings.write',
@@ -132,6 +134,7 @@ const sections: Record<SectionId, React.ComponentType<SectionProps>> = {
   'notification-context': dynamic(() => import('./sections/notifications'), { loading }),
   kiosk: dynamic(() => import('./sections/kiosk'), { loading }),
   'tv-releases': dynamic(() => import('./sections/tv-releases'), { loading }),
+  contracts: dynamic(() => import('./sections/contracts'), { loading }),
   settings: dynamic(() => import('./sections/settings'), { loading }),
 };
 
